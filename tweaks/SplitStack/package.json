@@ -1,7 +1,7 @@
 {
  "id": "com.custom.splitstack",
  "name": "SplitStack",
- "version": "0.3.1",
+ "version": "0.3.2",
  "author": "Made with Claude",
  "description": "Apps in windows, in the way of the iPad. Drag the bottom right corner of an app inwards and it becomes a window. Move it by its top strip, resize it by its corner, and flick it to the top or bottom to give it that half of the screen.",
  "section": "Multitasking",
@@ -11,6 +11,12 @@
    "title": "Show the corner handle in apps",
    "kind": "switch",
    "default": true
+  },
+  {
+   "key": "hideDots",
+   "title": "Hide the corner handles (they still work)",
+   "kind": "switch",
+   "default": false
   },
   {
    "kind": "note",

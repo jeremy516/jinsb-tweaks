@@ -7,7 +7,7 @@
 // (c1d3r, Jond_ie).
 if (typeof newClass !== "function") throw new Error("SplitStack needs \"Stay without jinsb\" (the gear on the Log tab)");
 
-const TITLE = 26, GRIP = 38, MOST = 3, CORNER = [54, 44], MENU = "com.custom.splitstack.open";
+const TITLE = 32, GRIP = 52, MOST = 3, CORNER = [72, 42], SLANT = [0.707, -0.707, 0.707, 0.707, 0, 0], MENU = "com.custom.splitstack.open";
 const app = cls("UIApplication").sharedApplication(), UIColor = cls("UIColor");
 const quiet = fn => { try { return fn(); } catch (e) { return null; } };
 const safe = (what, fn) => { try { return fn(); } catch (e) { log("SplitStack: " + what + " failed: " + e); return null; } };
@@ -225,11 +225,22 @@ function build() {
   win.addSubview_(ghost);
   return true;
 }
+// A short slanted bar with a dark edge, as in the corner of a window on the iPad. Hidden by a setting; it works all the same.
+const marks = [];
+const dotsHidden = () => !!pref("hideDots");
+function slanted(into, cx, cy) {
+  for (const [w, h, colour] of [[40, 11, UIColor.colorWithWhite_alpha_(0, 0.45)], [36, 7, UIColor.colorWithWhite_alpha_(1, 0.9)]]) {
+    const v = cls("UIView").alloc().initWithFrame_([cx - w / 2, cy - h / 2, w, h]);
+    v.setBackgroundColor_(colour); v.layer().setCornerRadius_(h / 2); v.setUserInteractionEnabled_(false);
+    v.setTransform_(SLANT); v.setHidden_(dotsHidden());
+    into.addSubview_(v); marks.push(v);
+  }
+}
 function dot(p, white, x, action) {
   const b = cls("UIButton").buttonWithType_(0);
-  b.setFrame_([x, 0, 30, TITLE]);
-  const mark = cls("UIView").alloc().initWithFrame_([9, TITLE / 2 - 6, 12, 12]);
-  mark.setBackgroundColor_(white); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
+  b.setFrame_([x, 0, 38, TITLE]);
+  const mark = cls("UIView").alloc().initWithFrame_([10, TITLE / 2 - 9, 18, 18]);
+  mark.setBackgroundColor_(white); mark.layer().setCornerRadius_(9); mark.setUserInteractionEnabled_(false);
   b.addSubview_(mark);
   b.addTarget_action_forControlEvents_(p.strip, action, 64);
   p.strip.addSubview_(b);
@@ -240,18 +251,16 @@ function frameWindow(p) {                       // the box around the app: title
   p.box.setBackgroundColor_(UIColor.blackColor()); p.box.setClipsToBounds_(true); p.box.layer().setCornerRadius_(18);
   p.strip = Strip.alloc().initWithFrame_([0, 0, w, TITLE]);
   p.strip.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.13, 1)); p.strip.setAutoresizingMask_(2);
-  const pill = cls("UIView").alloc().initWithFrame_([w / 2 - 22, TITLE / 2 - 2.5, 44, 5]);
-  pill.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.5)); pill.layer().setCornerRadius_(2.5);
+  const pill = cls("UIView").alloc().initWithFrame_([w / 2 - 28, TITLE / 2 - 3, 56, 6]);
+  pill.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.55)); pill.layer().setCornerRadius_(3);
   pill.setAutoresizingMask_(1 | 4); pill.setUserInteractionEnabled_(false);
   p.strip.addSubview_(pill);
   dot(p, UIColor.colorWithRed_green_blue_alpha_(1, 0.37, 0.34, 1), 4, "ss_close:");
-  dot(p, UIColor.colorWithRed_green_blue_alpha_(0.16, 0.78, 0.25, 1), 32, "ss_full:");
+  dot(p, UIColor.colorWithRed_green_blue_alpha_(0.16, 0.78, 0.25, 1), 42, "ss_full:");
   p.strip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_move:"));
   p.grip = cls("UIView").alloc().initWithFrame_([w - GRIP, h - GRIP, GRIP, GRIP]);
   p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(UIColor.clearColor());
-  const mark = cls("UIView").alloc().initWithFrame_([GRIP - 18, GRIP - 18, 12, 12]);
-  mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.75)); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
-  p.grip.addSubview_(mark);
+  slanted(p.grip, GRIP - 20, GRIP - 20);
   p.grip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_size:"));
   p.path = cls("UIViewController").alloc().init();              // for the keyboard: where key events go on from
   p.box.addSubview_(p.strip);
@@ -467,13 +476,7 @@ function showCorner() {
     // The screen's own corner is round: the handle sits inside the curve, below where apps have their buttons.
     corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
     corner.setBackgroundColor_(UIColor.clearColor());
-    const slant = [0.707, -0.707, 0.707, 0.707, 0, 0];           // a short bar across the corner, as on the iPad
-    const edge = cls("UIView").alloc().initWithFrame_([CORNER[0] - 42, CORNER[1] - 27, 30, 9]);
-    edge.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0, 0.45)); edge.layer().setCornerRadius_(4.5); edge.setUserInteractionEnabled_(false);
-    const mark = cls("UIView").alloc().initWithFrame_([CORNER[0] - 40, CORNER[1] - 25, 26, 5]);
-    mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.85)); mark.layer().setCornerRadius_(2.5); mark.setUserInteractionEnabled_(false);
-    edge.setTransform_(slant); mark.setTransform_(slant);
-    corner.addSubview_(edge); corner.addSubview_(mark);
+    slanted(corner, CORNER[0] - 30, CORNER[1] - 21);
     log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
@@ -536,7 +539,7 @@ every(2, () => {
   if (quiet(() => win.isHidden())) win.setHidden_(false);
   for (const p of wins) push(p);
 });
-onPrefs(() => safe("corner", showCorner));
+onPrefs(() => safe("corner", () => { for (const v of marks.splice(0).filter(m => quiet(() => m.superview()))) { v.setHidden_(dotsHidden()); marks.push(v); } showCorner(); }));
 onSwitch(on => { enabled = !!on; if (!enabled) safe("close", closeAll); safe("corner", showCorner); });
 locked = !!quiet(() => cls("SBLockScreenManager").sharedInstance().isUILocked());
 after(1, () => safe("corner", () => {
