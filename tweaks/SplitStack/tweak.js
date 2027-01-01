@@ -295,11 +295,8 @@ const onLeft = () => pref("handleSide") === "Left";
 const cornerSize = () => { const k = Math.max(1, handleScale()); return [Math.round(CORNER[0] * k), Math.round(CORNER[1] * k)]; };
 // A view that shows nothing at all gets no touches: what holds a handle is never quite clear.
 const faint = () => UIColor.colorWithWhite_alpha_(0.5, 0.011);       // (grey: it shows on neither a dark nor a light app)
-function solid(view) {                          // iOS takes a view for a hole where nothing is drawn, unless its layer says otherwise
-  view.setBackgroundColor_(faint());
-  const layer = view.layer();
-  if (has(layer, "setHitTestsAsOpaque:")) quiet(() => layer.setHitTestsAsOpaque_(true));
-  if (has(layer, "setAllowsHitTesting:")) quiet(() => layer.setAllowsHitTesting_(true));
+function solid(view) {                          // iOS takes a view for a hole where nothing is drawn: a tint too faint to see
+  view.setBackgroundColor_(faint());            // (telling the layer to count as solid drew a dark box around the handle)
 }
 // Hidden, the handle is where it was, or the whole edge of the screen, as the setting says.
 const EDGE = 18, wholeEdge = () => dotsHidden() && pref("hiddenArea") === "The whole edge";
