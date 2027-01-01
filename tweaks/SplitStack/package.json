@@ -1,0 +1,13 @@
+{
+ "id": "com.custom.splitstack",
+ "name": "SplitStack",
+ "version": "0.1.0",
+ "author": "Made with Claude",
+ "description": "Two apps at once: one on the top half of the screen, one on the bottom. Hold an app icon and choose Split: top or Split: bottom. Close with the buttons on the bar between them, or drag the bar off the screen.",
+ "section": "Multitasking",
+ "prefs": [
+  { "key": "share", "title": "Top app's share of the screen (%)", "kind": "slider", "min": 30, "max": 70, "step": 1, "default": 50 },
+  { "key": "promote", "title": "When one app is closed, open the other full screen", "kind": "switch", "default": true },
+  { "kind": "note", "title": "Hold an app icon on the Home Screen and choose Split: top or Split: bottom. Drag the bar between the apps to resize; drag it to the top or bottom edge to close that app. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only." }
+ ]
+}
