@@ -1,0 +1,17 @@
+{
+ "id": "com.custom.juiceline",
+ "name": "JuiceLine",
+ "version": "1.0.0",
+ "author": "Made with Claude",
+ "description": "The battery as a thin line along the edge of the screen, in every app. It changes colour as it empties and pulses while charging.",
+ "section": "Status",
+ "prefs": [
+  { "key": "position", "title": "Edge", "kind": "choice", "options": ["Top", "Bottom"], "default": "Top" },
+  { "key": "colour", "title": "Colour", "kind": "choice", "options": ["By charge", "White", "Green", "Blue", "Pink", "Orange"], "default": "By charge" },
+  { "key": "thickness", "title": "Thickness", "kind": "slider", "min": 1, "max": 8, "step": 0.5, "default": 3 },
+  { "key": "inset", "title": "Distance from the corners", "kind": "slider", "min": 0, "max": 100, "step": 2, "default": 56 },
+  { "key": "track", "title": "Show the empty part", "kind": "switch", "default": true },
+  { "key": "pulse", "title": "Pulse while charging", "kind": "switch", "default": true },
+  { "kind": "note", "title": "By charge goes from green when full to red when empty. Make the distance from the corners larger if the ends of the line are cut off by the rounded screen." }
+ ]
+}

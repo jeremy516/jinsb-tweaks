@@ -1,0 +1,79 @@
+{
+ "id": "com.custom.doublecam",
+ "name": "DoubleCam",
+ "version": "1.1.1",
+ "author": "Made with Claude",
+ "description": "Separate actions for one click and two clicks of Camera Control. One click opens the camera unless you change it.",
+ "section": "Buttons",
+ "prefs": [
+  {
+   "key": "single",
+   "title": "Single click",
+   "kind": "choice",
+   "options": [
+    "Open Camera",
+    "Launch an app",
+    "Run a Shortcut",
+    "Flashlight",
+    "Screenshot",
+    "Lock",
+    "Mute ring",
+    "Nothing"
+   ],
+   "default": "Open Camera"
+  },
+  {
+   "key": "app1",
+   "title": "Single click: app ID",
+   "kind": "text",
+   "default": "com.apple.mobilenotes"
+  },
+  {
+   "key": "shortcut1",
+   "title": "Single click: Shortcut name",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "double",
+   "title": "Double click",
+   "kind": "choice",
+   "options": [
+    "Open Camera",
+    "Launch an app",
+    "Run a Shortcut",
+    "Flashlight",
+    "Screenshot",
+    "Lock",
+    "Mute ring",
+    "Nothing"
+   ],
+   "default": "Flashlight"
+  },
+  {
+   "key": "app2",
+   "title": "Double click: app ID",
+   "kind": "text",
+   "default": "com.apple.mobilenotes"
+  },
+  {
+   "key": "shortcut2",
+   "title": "Double click: Shortcut name",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "wait",
+   "title": "Double click time (seconds)",
+   "kind": "slider",
+   "min": 0.2,
+   "max": 0.6,
+   "step": 0.05,
+   "default": 0.35
+  },
+  {
+   "title": "App IDs are used by Launch an app, names by Run a Shortcut. A single click waits for the time above before it runs.",
+   "kind": "note"
+  }
+ ]
+}

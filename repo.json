@@ -81,6 +81,75 @@
     }
    ],
    "script": "// DoubleCam: Camera Control with separate actions for one click and two clicks.\n// Original script. Class and selector names were learned from CameraClick (elixss,\n// John Herry), CameraTorch (elixss, martinn000) and Camera Remap (xandergreer).\nconst HOLD = 1000;          // iOS never reaches this many clicks, so it waits for us\nconst COUNT = \"clickCountToActivateApp\";\nconst LEFT = \"remainingClicksDownToActivateApp\";\n\nconst app = cls(\"UIApplication\").sharedApplication();\nlet enabled = true, saved = null, clicks = 0, turn = 0;\nlet ignore = false, launching = false;\n\nfunction button() {\n  return app.respondsToSelector_(\"captureHardwareButton\")\n    ? app.valueForKey_(\"captureHardwareButton\") : null;\n}\nfunction coordinator() {\n  return app.respondsToSelector_(\"appIntentsCoordinator\") ? app.appIntentsCoordinator() : null;\n}\n\n// Stop iOS opening the camera itself. Re-checked on each press, in case Settings changed it.\nfunction arm(b) {\n  const now = Number(b.valueForKey_(COUNT));\n  if (now === HOLD) {       // still held from an earlier load of this script\n    if (saved === null) saved = 1;\n    return true;\n  }\n  if (!(now >= 1)) return false;\n  saved = now;\n  b.setValue_forKey_(HOLD, COUNT);\n  return true;\n}\nfunction disarm() {\n  turn++; clicks = 0; ignore = false; launching = false;\n  const b = button();\n  if (b && saved !== null) b.setValue_forKey_(saved, COUNT);\n  saved = null;\n}\n\nfunction openApp(id) {\n  if (!id) return log(\"DoubleCam: no app ID set\");\n  if (app.respondsToSelector_(\"launchApplicationWithIdentifier:suspended:\"))\n    return app.launchApplicationWithIdentifier_suspended_(id, false);\n  cls(\"LSApplicationWorkspace\").defaultWorkspace().openApplicationWithBundleID_(id);\n}\nfunction openCamera() {\n  const b = button();\n  let id = null;\n  try { id = b.valueForKeyPath_(\"configurationCoordinator.associatedAppBundleIdentifier\"); } catch (e) {}\n  id = id || \"com.apple.camera\";\n  if (b && b.respondsToSelector_(\"simulateClickActivationLaunchForBundleIdentifier:completion:\")) {\n    launching = true;       // a simulated click must not count as a real one\n    after(0.3, () => { launching = false; });\n    b.simulateClickActivationLaunchForBundleIdentifier_completion_(id, null);\n  } else openApp(id);\n}\n\nfunction simple(selector, method, what) {\n  if (app.respondsToSelector_(selector)) app[method]();\n  else log(\"DoubleCam: \" + what + \" not available\");\n}\n\n// n is 1 for a single click, 2 for a double click\nconst actions = {\n  \"Open Camera\": () => openCamera(),\n  \"Screenshot\": () => simple(\"takeScreenshot\", \"takeScreenshot\", \"screenshot\"),\n  \"Lock\": () => simple(\"_simulateLockButtonPress\", \"_simulateLockButtonPress\", \"lock\"),\n  \"Nothing\": () => {},\n  \"Flashlight\": () => {\n    const c = coordinator();\n    const m = c && c.valueForKey_(\"flashlightActivityManager\");\n    if (m && m.respondsToSelector_(\"flashlightActivityElementRequestsTogglingFlashlight:\"))\n      m.flashlightActivityElementRequestsTogglingFlashlight_(null);\n    else log(\"DoubleCam: flashlight not available\");\n  },\n  \"Mute ring\": () => {\n    const c = coordinator();\n    const r = c && c.valueForKey_(\"ringerControl\");\n    if (r && r.respondsToSelector_(\"setRingerMuted:withFeedback:reason:clientType:\"))\n      r.setRingerMuted_withFeedback_reason_clientType_(!r.valueForKey_(\"ringerMuted\"), true, \"DoubleCam\", 0);\n    else log(\"DoubleCam: silent mode not available\");\n  },\n  \"Launch an app\": n => openApp(String(pref(\"app\" + n) || \"\").trim()),\n  \"Run a Shortcut\": n => {\n    const name = String(pref(\"shortcut\" + n) || \"\").trim();\n    if (!name) return log(\"DoubleCam: no shortcut name set\");\n    const url = cls(\"NSURL\").URLWithString_(\"shortcuts://run-shortcut?name=\" + encodeURIComponent(name));\n    if (app.respondsToSelector_(\"openURL:options:completionHandler:\"))\n      return app.openURL_options_completionHandler_(url, {}, null);\n    const w = cls(\"LSApplicationWorkspace\").defaultWorkspace();\n    if (w.respondsToSelector_(\"openURL:\")) w.openURL_(url);\n    else log(\"DoubleCam: cannot open shortcuts\");\n  }\n};\n\nfunction safely(what, fn) {\n  try { fn(); } catch (e) { log(\"DoubleCam: \" + what + \" failed: \" + e); }\n}\n\nfunction run(n) {\n  const act = actions[pref(n === 1 ? \"single\" : \"double\")] || actions[n === 1 ? \"Open Camera\" : \"Flashlight\"];\n  safely(n === 1 ? \"single click\" : \"double click\", () => act(n));\n}\n\nfunction pressed(b) {\n  // iOS did not count this press (for example, it was the shutter in Camera): leave it alone\n  if (Number(b.valueForKey_(LEFT)) === Number(b.valueForKey_(COUNT))) return;\n  if (ignore) return;\n  clicks++;\n  const mine = ++turn, wait = Number(pref(\"wait\")) || 0.35;\n  if (clicks >= 2) {\n    clicks = 0;\n    ignore = true;          // a stray third click should not open the camera\n    after(wait, () => { ignore = false; });\n    run(2);\n  } else {\n    after(wait, () => {\n      if (mine !== turn || !enabled) return;\n      clicks = 0;\n      run(1);\n    });\n  }\n}\n\nconst first = button();\nif (!first || !cls(\"SBCaptureHardwareButton\")) {\n  log(\"DoubleCam: this iPhone has no Camera Control\");\n} else {\n  safely(\"setup\", () => arm(first));\n  hook(\"SBCaptureHardwareButton\", \"_handleButtonDownAtTimestamp:isAccessibilityEvent:\", (self, orig) => {\n    let ready = false;\n    safely(\"arm\", () => { ready = enabled && arm(self); });\n    orig();\n    if (ready && !launching) safely(\"press\", () => pressed(self));\n  });\n  onSwitch(on => {\n    enabled = !!on;\n    safely(\"switch\", () => { if (enabled) arm(button()); else disarm(); });\n  });\n  log(\"DoubleCam: ready\");\n}\n"
+  },
+  {
+   "id": "com.custom.juiceline",
+   "name": "JuiceLine",
+   "version": "1.0.0",
+   "author": "Made with Claude",
+   "description": "The battery as a thin line along the edge of the screen, in every app. It changes colour as it empties and pulses while charging.",
+   "section": "Status",
+   "prefs": [
+    {
+     "key": "position",
+     "title": "Edge",
+     "kind": "choice",
+     "options": [
+      "Top",
+      "Bottom"
+     ],
+     "default": "Top"
+    },
+    {
+     "key": "colour",
+     "title": "Colour",
+     "kind": "choice",
+     "options": [
+      "By charge",
+      "White",
+      "Green",
+      "Blue",
+      "Pink",
+      "Orange"
+     ],
+     "default": "By charge"
+    },
+    {
+     "key": "thickness",
+     "title": "Thickness",
+     "kind": "slider",
+     "min": 1,
+     "max": 8,
+     "step": 0.5,
+     "default": 3
+    },
+    {
+     "key": "inset",
+     "title": "Distance from the corners",
+     "kind": "slider",
+     "min": 0,
+     "max": 100,
+     "step": 2,
+     "default": 56
+    },
+    {
+     "key": "track",
+     "title": "Show the empty part",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "pulse",
+     "title": "Pulse while charging",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "kind": "note",
+     "title": "By charge goes from green when full to red when empty. Make the distance from the corners larger if the ends of the line are cut off by the rounded screen."
+    }
+   ],
+   "script": "// JuiceLine: the battery as a thin line along the edge of the screen, over everything.\n// Original script. The overlay window (scene choice, level, rescue after a lock) follows\n// the way jinsb's own NetHUD script does it.\nconst UIColor = cls(\"UIColor\"), phone = cls(\"UIDevice\").currentDevice();\nconst FIXED = { White: [0, 0, 1], Green: [0.37, 0.8, 0.9], Blue: [0.58, 0.8, 1], Pink: [0.92, 0.6, 1], Orange: [0.08, 0.9, 1] };\n\nfunction number(key, least, most, other) {\n  const raw = pref(key);\n  if (raw === null || raw === undefined || raw === \"\") return other;\n  const n = Number(raw);\n  return n >= least && n <= most ? n : other;\n}\nfunction flag(key) { const v = pref(key); return v === null || v === undefined ? true : !!v; }\n\n// SpringBoard has several scenes: take an active one with the role of an application.\nfunction scene() {\n  let best = null, most = -1;\n  for (const s of cls(\"UIApplication\").sharedApplication().connectedScenes().allObjects()) {\n    if (!s.isKindOfClass_(cls(\"UIWindowScene\"))) continue;\n    const n = (s.activationState() === 0 ? 1 : 0) + (s.session().role() === \"UIWindowSceneSessionRoleApplication\" ? 2 : 0);\n    if (n > most) { most = n; best = s; }\n  }\n  return best;\n}\n\nconst screen = cls(\"UIScreen\").mainScreen().bounds(), clear = UIColor.clearColor();\nconst first = scene(), empty = cls(\"UIWindow\").alloc();\nconst win = first ? empty.initWithWindowScene_(first) : empty.initWithFrame_(screen);\nconst page = cls(\"UIViewController\").alloc().init(), host = page.view();\nconst track = cls(\"UIView\").alloc().init(), fill = cls(\"UIView\").alloc().init();\n\nwin.setFrame_(screen); win.setWindowLevel_(100000000); win.setBackgroundColor_(clear); win.setUserInteractionEnabled_(false);\nhost.setBackgroundColor_(clear); host.setUserInteractionEnabled_(false); win.setRootViewController_(page);\ntrack.setUserInteractionEnabled_(false); fill.setUserInteractionEnabled_(false);\ntrack.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.18));\nhost.addSubview_(track); host.addSubview_(fill);\n\nlet on = true, drawn = \"\", pulsing = false, told = false, ticks = 0;\n\nfunction pulse(want) {\n  const layer = fill.layer();\n  if (!want) { if (pulsing) layer.removeAnimationForKey_(\"pulse\"); pulsing = false; return; }\n  if (pulsing && layer.animationForKey_(\"pulse\")) return;\n  const a = cls(\"CABasicAnimation\").animationWithKeyPath_(\"opacity\");\n  a.setFromValue_(1); a.setToValue_(0.35); a.setDuration_(0.9); a.setAutoreverses_(true); a.setRepeatCount_(1000000000);\n  layer.addAnimation_forKey_(a, \"pulse\");\n  pulsing = true;\n}\n\nfunction draw() {\n  const level = Number(phone.batteryLevel()), state = Number(phone.batteryState());\n  if (!(level >= 0)) {                        // iOS gives no level here\n    if (!told) { told = true; log(\"JuiceLine: no battery level available\"); }\n    track.setHidden_(true); fill.setHidden_(true); drawn = \"\";\n    return;\n  }\n  const charging = state === 2 || state === 3;\n  const room = host.bounds(), thick = number(\"thickness\", 1, 8, 3), bottom = pref(\"position\") === \"Bottom\";\n  const inset = Math.min(number(\"inset\", 0, 100, 56), room[2] / 2 - 10);\n  const long = room[2] - 2 * inset, y = bottom ? room[3] - thick : 0;\n  const colour = pref(\"colour\"), showTrack = flag(\"track\");\n  const now = [level.toFixed(2), room[2], room[3], thick, bottom, inset, colour, showTrack].join(\"|\");\n  if (now !== drawn) {\n    drawn = now;\n    const side = bottom ? 8 : 32;             // stay on the chosen edge when the screen turns\n    track.setAutoresizingMask_(2 | side); fill.setAutoresizingMask_(2 | 4 | side);\n    track.setFrame_([inset, y, long, thick]);\n    fill.setFrame_([inset, y, Math.max(thick, long * level), thick]);\n    track.layer().setCornerRadius_(thick / 2); fill.layer().setCornerRadius_(thick / 2);\n    const c = FIXED[colour];                  // by charge: red (0) when empty to green (0.37) when full\n    fill.setBackgroundColor_(c ? UIColor.colorWithHue_saturation_brightness_alpha_(c[0], c[1], c[2], 1)\n                               : UIColor.colorWithHue_saturation_brightness_alpha_(0.37 * level, 0.85, 0.95, 1));\n    track.setHidden_(!showTrack); fill.setHidden_(false);\n  }\n  pulse(charging && state === 2 && flag(\"pulse\"));\n}\n\nfunction tick() {\n  if (!on) return;\n  if (!(++ticks & 1)) {                       // after a lock the window can be hidden, or its scene gone\n    const s = win.windowScene(), lost = !s || s.activationState() === -1;\n    if (lost) { const other = scene(); if (other) win.setWindowScene_(other); }\n    if (lost || win.isHidden()) { win.setHidden_(false); drawn = \"\"; }\n  }\n  draw();\n}\n\nphone.setBatteryMonitoringEnabled_(true);\ndraw(); win.setHidden_(false);\nevery(2, tick);\nonPrefs(() => { drawn = \"\"; if (on) draw(); });\nonSwitch(state => {\n  on = !!state;\n  win.setHidden_(!on);\n  if (on) { drawn = \"\"; draw(); } else pulse(false);\n});\nlog(\"JuiceLine: ready\");\n"
   }
  ]
 }
