@@ -251,8 +251,8 @@ function keyboardWindows() {                    // wherever iOS may keep it: ask
   const input = focus && has(focus, "inputUISceneController") ? quiet(() => focus.inputUISceneController()) : null;
   add(input && has(input, "hostingWindow") ? quiet(() => input.hostingWindow()) : null);
   add(heardWindow);
-  const all = everyWindow();
-  for (const w of all) if (/keyboard|inputui|inputwindow|texteffects/i.test(nameOf(w))) add(w);
+  const all = everyWindow();                    // (by name only if iOS named none: the log showed it hides other windows too)
+  if (!out.length) for (const w of all) if (/keyboard|inputui|inputwindow/i.test(nameOf(w))) add(w);
   if (!out.length && !toldWindows) {            // once: what there is, for the next version
     toldWindows = true;
     log("SplitStack: keyboard search: focus " + (focus ? nameOf(focus) : "none") + ", input " + (input ? nameOf(input) : "none") +
