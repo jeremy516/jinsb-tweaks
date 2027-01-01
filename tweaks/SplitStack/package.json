@@ -1,7 +1,7 @@
 {
  "id": "com.custom.splitstack",
  "name": "SplitStack",
- "version": "0.3.4",
+ "version": "0.3.5",
  "author": "Made with Claude",
  "description": "Apps in windows, in the way of the iPad. Drag the small bar on the right edge of an app inwards and it becomes a window. Move it by its top strip, resize it by its corner, and flick it to the top or bottom to give it that half of the screen.",
  "section": "Multitasking",
@@ -26,6 +26,24 @@
    "max": 600,
    "step": 10,
    "default": 150
+  },
+  {
+   "key": "handleSize",
+   "title": "Handle size (%)",
+   "kind": "slider",
+   "min": 50,
+   "max": 300,
+   "step": 10,
+   "default": 100
+  },
+  {
+   "key": "handleAlpha",
+   "title": "Handle opacity (%)",
+   "kind": "slider",
+   "min": 10,
+   "max": 100,
+   "step": 5,
+   "default": 90
   },
   {
    "kind": "note",

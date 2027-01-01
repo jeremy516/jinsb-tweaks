@@ -278,21 +278,35 @@ function build() {
   win = overlay(ws);
   win.setFrame_([0, 0, w, h]); win.setWindowLevel_(950); win.setBackgroundColor_(UIColor.clearColor());
   ghost = cls("UIView").alloc().initWithFrame_([0, 0, w, h]);          // where the window will be, while a corner is dragged
-  ghost.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.22)); ghost.layer().setCornerRadius_(22);
+  ghost.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.3)); ghost.layer().setCornerRadius_(22);
   ghost.setUserInteractionEnabled_(false); ghost.setHidden_(true);
   win.addSubview_(ghost);
   return true;
 }
 // A short slanted bar with a dark edge, as in the corner of a window on the iPad. Hidden by a setting; it works all the same.
-const marks = [];
+const marks = [];                               // { v, where, upright, outer }
 const dotsHidden = () => !!pref("hideDots");
-function slanted(into, cx, cy, upright) {
-  for (const [w, h, colour] of [[40, 11, UIColor.colorWithWhite_alpha_(0, 0.45)], [36, 7, UIColor.colorWithWhite_alpha_(1, 0.9)]]) {
-    const v = cls("UIView").alloc().initWithFrame_(upright ? [cx - h / 2, cy - w / 2, h, w] : [cx - w / 2, cy - h / 2, w, h]);
-    v.setBackgroundColor_(colour); v.layer().setCornerRadius_(h / 2); v.setUserInteractionEnabled_(false);
-    if (!upright) v.setTransform_(SLANT);
-    v.setHidden_(dotsHidden());
-    into.addSubview_(v); marks.push(v);
+const handleScale = () => { const n = Number(pref("handleSize")); return n >= 40 && n <= 300 ? n / 100 : 1; };
+const handleAlpha = () => { const n = Number(pref("handleAlpha")); return n >= 5 && n <= 100 ? n / 100 : 0.9; };
+const cornerSize = () => { const k = Math.max(1, handleScale()); return [Math.round(CORNER[0] * k), Math.round(CORNER[1] * k)]; };
+// A view that shows nothing at all gets no touches: what holds a handle is never quite clear.
+const faint = () => UIColor.colorWithWhite_alpha_(1, 0.02);
+function styleMark(m) {                         // size, place and look, from the settings
+  const k = handleScale(), [cx, cy] = m.where(), w = (m.outer ? 40 : 36) * k, h = (m.outer ? 11 : 7) * k;
+  m.v.setTransform_([1, 0, 0, 1, 0, 0]);
+  m.v.setFrame_(m.upright ? [cx - h / 2, cy - w / 2, h, w] : [cx - w / 2, cy - h / 2, w, h]);
+  m.v.layer().setCornerRadius_(h / 2);
+  if (!m.upright) m.v.setTransform_(SLANT);
+  m.v.setAlpha_(handleAlpha()); m.v.setHidden_(dotsHidden());
+}
+function slanted(into, where, upright) {
+  for (const outer of [true, false]) {
+    const v = cls("UIView").alloc().init();
+    v.setBackgroundColor_(outer ? UIColor.colorWithWhite_alpha_(0, 0.45) : UIColor.colorWithWhite_alpha_(1, 0.9));
+    v.setUserInteractionEnabled_(false);
+    into.addSubview_(v);
+    const m = { v, where, upright: !!upright, outer };
+    marks.push(m); styleMark(m);
   }
 }
 function dot(p, white, x, action) {
@@ -324,8 +338,8 @@ function frameWindow(p) {                       // the box around the app: title
   p.strip.addSubview_(keys);
   p.strip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_move:"));
   p.grip = cls("UIView").alloc().initWithFrame_([w - GRIP, h - GRIP, GRIP, GRIP]);
-  p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(UIColor.clearColor());
-  slanted(p.grip, GRIP - 20, GRIP - 20);
+  p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(faint());
+  slanted(p.grip, () => [GRIP - 20, GRIP - 20]);
   p.grip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_size:"));
   p.path = cls("UIViewController").alloc().init();              // for the keyboard: where key events go on from
   p.box.addSubview_(p.strip);
@@ -542,16 +556,16 @@ function showCorner() {
     cornerWindow.setWindowLevel_(949); cornerWindow.setBackgroundColor_(UIColor.clearColor());
     // A swipe that starts at the bottom edge belongs to iOS (home, app switcher): the handle is on the right edge, above that.
     corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
-    corner.setBackgroundColor_(UIColor.clearColor());
-    slanted(corner, CORNER[0] - 9, CORNER[1] / 2, true);
+    corner.setBackgroundColor_(faint());
+    slanted(corner, () => { const [cw, ch] = cornerSize(); return [cw - 4 - 5.5 * handleScale(), ch / 2]; }, true);
     log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     cornerWindow.addSubview_(corner);
   }
   const [sw, sh] = screen();
-  const up = Number(pref("handleY"));
-  if (want) cornerWindow.setFrame_([sw - CORNER[0], sh - (up >= 60 && up <= 600 ? up : 150) - CORNER[1] / 2, CORNER[0], CORNER[1]]);
+  const up = Number(pref("handleY")), [cw, ch] = cornerSize();
+  if (want) { cornerWindow.setFrame_([sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch]); corner.setFrame_([0, 0, cw, ch]); }
   if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
@@ -607,7 +621,10 @@ every(2, () => {
   if (quiet(() => win.isHidden())) win.setHidden_(false);
   for (const p of wins) push(p);
 });
-onPrefs(() => safe("corner", () => { for (const v of marks.splice(0).filter(m => quiet(() => m.superview()))) { v.setHidden_(dotsHidden()); marks.push(v); } showCorner(); }));
+onPrefs(() => safe("handles", () => {
+  showCorner();
+  for (const m of marks.splice(0)) if (quiet(() => m.v.superview())) { marks.push(m); styleMark(m); }
+}));
 onSwitch(on => { enabled = !!on; if (!enabled) safe("close", closeAll); safe("corner", showCorner); });
 locked = !!quiet(() => cls("SBLockScreenManager").sharedInstance().isUILocked());
 after(1, () => safe("corner", () => {
