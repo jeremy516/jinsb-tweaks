@@ -292,6 +292,20 @@ const onLeft = () => pref("handleSide") === "Left";
 const cornerSize = () => { const k = Math.max(1, handleScale()); return [Math.round(CORNER[0] * k), Math.round(CORNER[1] * k)]; };
 // A view that shows nothing at all gets no touches: what holds a handle is never quite clear.
 const faint = () => UIColor.colorWithWhite_alpha_(1, 0.02);
+function solid(view) {                          // iOS takes a view for a hole where nothing is drawn, unless its layer says otherwise
+  view.setBackgroundColor_(faint());
+  const layer = view.layer();
+  if (has(layer, "setHitTestsAsOpaque:")) quiet(() => layer.setHitTestsAsOpaque_(true));
+  if (has(layer, "setAllowsHitTesting:")) quiet(() => layer.setAllowsHitTesting_(true));
+}
+// Hidden, there is nothing to aim at: then the whole edge of the screen is the handle.
+const EDGE = 18;
+function cornerFrame() {
+  const [sw, sh] = screen(), top = headroom() + 60;
+  if (dotsHidden()) return [onLeft() ? 0 : sw - EDGE, top, EDGE, sh - top - HOME - 50];
+  const up = Number(pref("handleY")), [cw, ch] = cornerSize();
+  return [onLeft() ? 0 : sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch];
+}
 function styleMark(m) {                         // size, place and look, from the settings
   const k = handleScale(), [cx, cy] = m.where(), w = (m.outer ? 40 : 36) * k, h = (m.outer ? 11 : 7) * k;
   m.v.setTransform_([1, 0, 0, 1, 0, 0]);
@@ -339,7 +353,7 @@ function frameWindow(p) {                       // the box around the app: title
   p.strip.addSubview_(keys);
   p.strip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_move:"));
   p.grip = cls("UIView").alloc().initWithFrame_([w - GRIP, h - GRIP, GRIP, GRIP]);
-  p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(faint());
+  p.grip.setAutoresizingMask_(1 | 8); solid(p.grip);
   slanted(p.grip, () => [GRIP - 20, GRIP - 20]);
   p.grip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_size:"));
   p.path = cls("UIViewController").alloc().init();              // for the keyboard: where key events go on from
@@ -547,7 +561,7 @@ function cornered(g) {
     if (state === 3 && Math.abs(t[0]) + Math.abs(t[1]) > 40) windowed(frontApp, frame); else shown();
     return;
   }
-  if (state === 3) windowed(frontApp, defaultFrame());          // a tap
+  if (state === 3 && !dotsHidden()) windowed(frontApp, defaultFrame());          // a tap (hidden, a tap on the edge is meant for the app)
 }
 function showCorner() {
   const want = enabled && !locked && !landscape && !!frontApp && !wanted.size && pref("corner") !== false;
@@ -558,7 +572,7 @@ function showCorner() {
     cornerWindow.setWindowLevel_(949); cornerWindow.setBackgroundColor_(UIColor.clearColor());
     // A swipe that starts at the bottom edge belongs to iOS (home, app switcher): the handle is on the right edge, above that.
     corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
-    corner.setBackgroundColor_(faint());
+    solid(corner);
     slanted(corner, () => { const [cw, ch] = cornerSize(), inset = 4 + 5.5 * handleScale(); return [onLeft() ? inset : cw - inset, ch / 2]; }, true);
     log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
@@ -566,8 +580,7 @@ function showCorner() {
     cornerWindow.addSubview_(corner);
   }
   const [sw, sh] = screen();
-  const up = Number(pref("handleY")), [cw, ch] = cornerSize();
-  if (want) { cornerWindow.setFrame_([onLeft() ? 0 : sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch]); corner.setFrame_([0, 0, cw, ch]); }
+  if (want) { const f = cornerFrame(); cornerWindow.setFrame_(f); corner.setFrame_([0, 0, f[2], f[3]]); }
   if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
