@@ -1,7 +1,7 @@
 {
  "id": "com.custom.doublecam",
  "name": "DoubleCam",
- "version": "1.2.2",
+ "version": "1.2.3",
  "author": "Made with Claude",
  "description": "Separate actions for one click and two clicks of Camera Control. One click opens the camera unless you change it.",
  "section": "Buttons",

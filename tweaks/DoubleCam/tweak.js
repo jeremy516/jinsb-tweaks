@@ -208,9 +208,15 @@ try { (() => {
     const button = () => quiet(() => app.respondsToSelector_("captureHardwareButton") ? app.valueForKey_("captureHardwareButton") : null);
     // The recognizer above is told of full clicks only (seen on an iPhone 17, iOS 27.2). Light presses and swipes go
     // to whoever asks UIKit for the camera button: while the flashlight is on, that is an interaction of our own.
-    let inter = null, keep = null, last = 0, seen = 0;
+    let inter = null, keep = null, last = 0, seen = 0, own = null, offered = 0;
+    // What iOS offers the click recogniser before it decides: shows whether light presses reach the Home Screen at all.
+    hook(REC, "_shouldReceiveDynamicButton:", (self, orig, b) => {
+      const r = orig();
+      if (enabled && lit && offered < 12) { offered++; log("DoubleCam light: offered " + String(quiet(() => b.description()) || b).slice(0, 300)); }
+      return r;
+    });
     const listen = on => {
-      if (!on) { if (inter) { quiet(() => inter.view().removeInteraction_(inter)); inter = null; log("DoubleCam light: stopped listening to the button"); } return; }
+      if (!on) { if (inter) { quiet(() => inter.view().removeInteraction_(inter)); inter = null; if (own) quiet(() => own.setHidden_(true)); log("DoubleCam light: stopped listening to the button"); } return; }
       if (inter) return;
       const Inter = cls("_UIPhysicalButtonInteraction"), Config = cls("_UIPhysicalButtonConfiguration");
       if (!Inter || !Config || typeof newClass !== "function") return log("DoubleCam light: no way to listen for light presses here");
@@ -218,7 +224,12 @@ try { (() => {
       for (const c of all) {
         const d = String(quiet(() => c.description()) || c);
         log("DoubleCam light: button kind " + d.slice(0, 160));
-        if (/capture/i.test(d) && !/volume/i.test(d)) mine.push(c);
+        if (!/button: cameraCapture/i.test(d)) continue;
+        // the same button and behaviour, with the camera shutter's own options (without them nothing was delivered)
+        const Opt = cls("_UIPhysicalButtonBehaviorCameraShutterOptions");
+        const made = Opt && quiet(() => Config._configurationWithPhysicalButton_behavior_behaviorOptions_(c._button(), c._behavior(), Opt.behaviorOptions()));
+        log("DoubleCam light: using " + String(quiet(() => (made || c).description()) || "").slice(0, 200));
+        mine.push(made || c);
       }
       if (!mine.length) return log("DoubleCam light: no camera button kind among " + all.length);
       const Keeper = newClass("ClaudeDoubleCamLight", "NSObject", {
@@ -230,10 +241,18 @@ try { (() => {
         })]
       });
       keep = Keeper.alloc().init();
-      const view = quiet(() => app.valueForKey_("keyWindow")) || quiet(() => app.windows().firstObject());
+      // a small window of our own, above everything, so that no other window of iOS decides who gets the button
+      if (!own) {
+        let ws = null;
+        for (const sc of quiet(() => app.connectedScenes().allObjects()) || []) if (quiet(() => sc.isKindOfClass_(cls("UIWindowScene")))) { ws = sc; break; }
+        if (ws) { own = cls("UIWindow").alloc().initWithWindowScene_(ws); own.setFrame_([0, 0, 2, 2]); own.setWindowLevel_(100000000); own.setUserInteractionEnabled_(false); own.setBackgroundColor_(cls("UIColor").clearColor()); }
+      }
+      if (own) own.setHidden_(false);
+      const view = own || quiet(() => app.valueForKey_("keyWindow")) || quiet(() => app.windows().firstObject());
       if (!view) return log("DoubleCam light: no window to listen from");
       inter = Inter.alloc().initWithConfigurations_delegate_(cls("NSSet").setWithArray_(mine), keep);
       quiet(() => inter._setWantsRelaxedVisibilityRequirement_(true));
+      quiet(() => inter._setWantsSystemShellExclusivePriority_(true));
       quiet(() => inter._setName_("DoubleCam"));
       view.addInteraction_(inter);
       log("DoubleCam light: listening to the button (" + mine.length + " kind) from " + String(quiet(() => view.class())));
