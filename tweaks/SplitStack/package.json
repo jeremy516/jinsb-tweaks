@@ -1,13 +1,44 @@
 {
  "id": "com.custom.splitstack",
  "name": "SplitStack",
- "version": "0.1.0",
+ "version": "0.2.0",
  "author": "Made with Claude",
- "description": "Two apps at once: one on the top half of the screen, one on the bottom. Hold an app icon and choose Split: top or Split: bottom. Close with the buttons on the bar between them, or drag the bar off the screen.",
+ "description": "Two apps at once, one above the other, like Split View on the iPad. Tap the ••• pill at the top of an app, then choose the second app. Drag the bar between them to resize, or to an edge to close.",
  "section": "Multitasking",
  "prefs": [
-  { "key": "share", "title": "Top app's share of the screen (%)", "kind": "slider", "min": 30, "max": 70, "step": 1, "default": 50 },
-  { "key": "promote", "title": "When one app is closed, open the other full screen", "kind": "switch", "default": true },
-  { "kind": "note", "title": "Hold an app icon on the Home Screen and choose Split: top or Split: bottom. Drag the bar between the apps to resize; drag it to the top or bottom edge to close that app. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only." }
+  {
+   "key": "pill",
+   "title": "Show the ••• pill in apps",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "pillY",
+   "title": "Pill: distance from the top",
+   "kind": "slider",
+   "min": 0,
+   "max": 140,
+   "step": 2,
+   "default": 56
+  },
+  {
+   "key": "share",
+   "title": "Top app's share of the screen (%)",
+   "kind": "slider",
+   "min": 30,
+   "max": 70,
+   "step": 1,
+   "default": 50
+  },
+  {
+   "key": "promote",
+   "title": "When one app is closed, open the other full screen",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "In an app, tap the ••• pill: the app moves to the top half and you choose a recent app for the bottom. Or hold an icon on the Home Screen and choose Open in Split View. On the bar: drag to resize, drag to the top or bottom edge to close that app, ✕ closes one app, Home closes both. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only."
+  }
  ]
 }
