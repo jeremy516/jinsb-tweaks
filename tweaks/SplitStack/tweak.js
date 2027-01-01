@@ -7,7 +7,7 @@
 // (c1d3r, Jond_ie).
 if (typeof newClass !== "function") throw new Error("SplitStack needs \"Stay without jinsb\" (the gear on the Log tab)");
 
-const TITLE = 26, GRIP = 38, MOST = 3, MENU = "com.custom.splitstack.open";
+const TITLE = 26, GRIP = 38, MOST = 3, CORNER = [54, 44], MENU = "com.custom.splitstack.open";
 const app = cls("UIApplication").sharedApplication(), UIColor = cls("UIColor");
 const quiet = fn => { try { return fn(); } catch (e) { return null; } };
 const safe = (what, fn) => { try { return fn(); } catch (e) { log("SplitStack: " + what + " failed: " + e); return null; } };
@@ -437,7 +437,9 @@ function goHome() {
   else log("SplitStack: cannot go to the Home Screen");
 }
 function windowed(bid, frame) {                 // an app that has the whole screen cannot be shown in a window as well: home first
-  if (!bid || wanted.has(bid) || wins.length + wanted.size >= MOST) return;
+  if (!bid || wanted.has(bid)) return;
+  if (wins.length + wanted.size >= MOST) return log("SplitStack: " + MOST + " windows at most");
+  log("SplitStack: " + bid + " becomes a window");
   wanted.set(bid, null);                        // (so that nothing else opens it meanwhile)
   safe("home", goHome);
   after(0.7, () => { if (wanted.get(bid) !== null) return; wanted.delete(bid); safe("open", () => openWindow(bid, frame)); });
@@ -450,7 +452,7 @@ function cornered(g) {
     frame[0] = 0; frame[1] = top;
     if (state === 1 || state === 2) { ghost.setFrame_(frame); if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); } return; }
     ghost.setHidden_(true);
-    if (state === 3 && (at[0] < sw - 40 || at[1] < sh - 40)) windowed(frontApp, frame); else shown();
+    if (state === 3 && (at[0] < sw - 70 || at[1] < sh - 70)) windowed(frontApp, frame); else shown();
     return;
   }
   if (state === 3) windowed(frontApp, defaultFrame());          // a tap
@@ -462,19 +464,23 @@ function showCorner() {
     if (!ws) return;
     cornerWindow = cls("UIWindow").alloc().initWithWindowScene_(ws);
     cornerWindow.setWindowLevel_(949); cornerWindow.setBackgroundColor_(UIColor.clearColor());
-    corner = Strip.alloc().initWithFrame_([0, 0, 34, 34]);
+    // The screen's own corner is round: the handle sits inside the curve, below where apps have their buttons.
+    corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
     corner.setBackgroundColor_(UIColor.clearColor());
-    const mark = cls("UIView").alloc().initWithFrame_([14, 14, 12, 12]);
-    mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.6)); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
-    const edge = cls("UIView").alloc().initWithFrame_([12, 12, 16, 16]);
-    edge.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0, 0.35)); edge.layer().setCornerRadius_(8); edge.setUserInteractionEnabled_(false);
+    const slant = [0.707, -0.707, 0.707, 0.707, 0, 0];           // a short bar across the corner, as on the iPad
+    const edge = cls("UIView").alloc().initWithFrame_([CORNER[0] - 42, CORNER[1] - 27, 30, 9]);
+    edge.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0, 0.45)); edge.layer().setCornerRadius_(4.5); edge.setUserInteractionEnabled_(false);
+    const mark = cls("UIView").alloc().initWithFrame_([CORNER[0] - 40, CORNER[1] - 25, 26, 5]);
+    mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.85)); mark.layer().setCornerRadius_(2.5); mark.setUserInteractionEnabled_(false);
+    edge.setTransform_(slant); mark.setTransform_(slant);
     corner.addSubview_(edge); corner.addSubview_(mark);
+    log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     cornerWindow.addSubview_(corner);
   }
   const [sw, sh] = screen();
-  if (want) cornerWindow.setFrame_([sw - 36, sh - 36, 34, 34]);
+  if (want) cornerWindow.setFrame_([sw - CORNER[0], sh - CORNER[1], CORNER[0], CORNER[1]]);
   if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
@@ -495,14 +501,14 @@ hook("SBWallpaperController", "activeInterfaceOrientationDidChangeToOrientation:
   safe("corner", showCorner);
 });
 
-// ---- hold an icon: Open in Window ----
+// ---- hold an icon: SplitStack Window (MilkyWay has an "Open in Window" of its own) ----
 hook("SBIconView", "applicationShortcutItems", (self, orig) => {
   const list = orig(), Item = cls("SBSApplicationShortcutItem");
   if (!enabled || !Item) return list;
   const bid = has(self, "applicationBundleIdentifierForShortcuts") ? quiet(() => self.applicationBundleIdentifierForShortcuts()) : null;
   if (!bid) return list;
   const out = Array.isArray(list) ? list.slice() : [];
-  for (const [type, title] of [[MENU, "Open in Window"]]) {
+  for (const [type, title] of [[MENU, "SplitStack Window"]]) {
     const item = Item.alloc().init();
     item.setLocalizedTitle_(title); item.setBundleIdentifierToLaunch_(String(bid)); item.setType_(type);
     out.push(item);
@@ -513,6 +519,7 @@ function chosen(item, bid) {
   const type = item ? quiet(() => item.type()) : null;
   if (type !== MENU) return false;
   const target = bid || quiet(() => item.bundleIdentifierToLaunch());
+  log("SplitStack: chosen from the menu: " + target);
   if (target) after(0.35, () => safe("open", () => openWindow(String(target), null)));   // once the menu is gone
   return true;
 }
