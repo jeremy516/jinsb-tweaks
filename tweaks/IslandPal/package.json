@@ -1,9 +1,9 @@
 {
  "id": "com.custom.islandpal",
  "name": "IslandPal",
- "version": "1.0.0",
+ "version": "1.1.0",
  "author": "Made with Claude",
- "description": "A little pet that lives in your Dynamic Island, or on the Home bar. It walks about, sits, hops and naps, in every app. Tap it to pet it.",
+ "description": "A little pixel cat that lives in your Dynamic Island, or on the Home bar. It walks about, sits, blinks, hops and naps, in every app. Tap it to pet it.",
  "section": "Fun",
  "prefs": [
   {
@@ -11,24 +11,19 @@
    "title": "Pet",
    "kind": "choice",
    "options": [
-    "Cat",
-    "Dog",
-    "Rabbit",
-    "Duck",
-    "Turtle",
-    "Hedgehog",
-    "Pig",
-    "Dinosaur",
-    "Penguin",
-    "Chick"
+    "Orange cat",
+    "Grey cat",
+    "Black cat",
+    "White cat",
+    "Emoji"
    ],
-   "default": "Cat"
+   "default": "Orange cat"
   },
   {
    "key": "custom",
-   "title": "Or your own emoji",
+   "title": "Emoji to use (if Pet is Emoji)",
    "kind": "text",
-   "default": ""
+   "default": "🐈"
   },
   {
    "key": "count",
@@ -53,10 +48,10 @@
    "key": "size",
    "title": "Size",
    "kind": "slider",
-   "min": 10,
-   "max": 44,
-   "step": 1,
-   "default": 18
+   "min": 11,
+   "max": 66,
+   "step": 11,
+   "default": 22
   },
   {
    "key": "lift",
