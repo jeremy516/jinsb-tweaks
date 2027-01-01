@@ -1,7 +1,7 @@
 {
  "id": "com.custom.splitstack",
  "name": "SplitStack",
- "version": "0.4.3",
+ "version": "0.4.4",
  "author": "Made with Claude",
  "description": "Apps in windows, in the way of the iPad. Drag the small bar on the edge of an app inwards and it becomes a window. Move it by its top strip, resize it by its corner, and flick it to the top or bottom to give it that half of the screen.",
  "section": "Multitasking",
@@ -82,7 +82,7 @@
   },
   {
    "kind": "note",
-   "title": "In an app, drag the small bar on the edge of the screen inwards: the app becomes a window. To call it off, drag back to the edge until the outline turns red and let go. With the handles hidden, swipe inwards from where the handle was, or from anywhere along that edge if you set it so. Or hold an icon on the Home Screen and choose SplitStack Window. Drag the strip at the top of a window to move it; let go at the top or bottom edge, or flick it there, and it takes that half. Drag the slanted bar in its corner to resize. Red closes, green goes back to full screen, and the keyboard button on the right puts the keyboard away. Tap a window that lies under another to bring it to the front. Up to 3 windows. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only."
+   "title": "In an app, drag the small bar on the edge of the screen inwards: the app becomes a window. To call it off, drag back to the edge until the outline turns red and let go. With the handles hidden, swipe inwards from where the handle was, or from anywhere along that edge if you set it so. Or hold an icon on the Home Screen and choose SplitStack Window. Drag the strip at the top of a window to move it; let go at the top or bottom edge, or flick it there, and it takes that half. Drag the slanted bar in its corner to resize. Red closes, green goes back to full screen, and the keyboard button on the right hides the keyboard (press it again to bring it back). Tap a window that lies under another to bring it to the front. Up to 3 windows. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only."
   }
  ]
 }

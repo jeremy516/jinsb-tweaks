@@ -210,6 +210,7 @@ function keyboardAt(source, up, frame, bid) {
   const [sw, sh] = screen(), f = frame || [0, 0, 0, 0];
   if (!toldKeys) { toldKeys = true; log("SplitStack: keyboard heard from the " + source + (bid ? ", of " + bid : "")); }
   const top = up && f[2] >= sw - 1 && f[1] > 100 && f[1] < sh - 100 ? f[1] : null;
+  if (keysHidden) { if (top === keysWere) return; keysBack(); }          // it changed: what was hidden is over
   if (top === keyTop && !bid) return;
   keyTop = top;
   relift(bid);
@@ -230,13 +231,31 @@ hook("SBFluidSwitcherViewController", "_handleKeyboardFrameWillChange:", (self, 
     if (frame) keyboardAt("switcher", frame[1] < sh - 100 && frame[1] + frame[3] >= sh - 1, frame, null);
   });
 });
-// The button on a window's title strip: the app loses the keyboard for a moment, which puts it away.
+// The button on a window's title strip. An app cannot be told from outside to put its keyboard away, so the button
+// hides the keyboard itself: iOS draws it in a window of its own. Pressed again, or when the keyboard changes, it is back.
+let keysHidden = false, keysWere = null;
+function keyboardWindow() {
+  const focus = has(app, "keyboardFocusController") ? quiet(() => app.keyboardFocusController()) : null;
+  const input = focus && has(focus, "inputUISceneController") ? quiet(() => focus.inputUISceneController()) : null;
+  return input && has(input, "hostingWindow") ? quiet(() => input.hostingWindow()) : null;
+}
+function keysBack() {                           // never leave the keyboard of the whole phone hidden
+  if (!keysHidden) return;
+  keysHidden = false;
+  const w = keyboardWindow();
+  if (w) quiet(() => w.setHidden_(false));
+}
 function keysDown(p) {
   if (!p) return;
-  log("SplitStack: keyboard away for " + p.bid);
-  listed(p, false);
-  after(0.6, () => { if (wins.includes(p)) safe("keyboard", () => listed(p, true)); });
-  if (p.lift) { p.lift = 0; animate(0.25, () => p.box.setFrame_(lifted(p))); }
+  const w = keyboardWindow();
+  if (!w) return log("SplitStack: no keyboard window found");
+  if (keysHidden) { keysBack(); keyTop = keysWere; log("SplitStack: keyboard shown again"); relift(p.bid); return; }
+  if (keyTop === null && quiet(() => w.isHidden())) return log("SplitStack: no keyboard on screen");
+  keysHidden = true; keysWere = keyTop;
+  w.setHidden_(true);
+  log("SplitStack: keyboard hidden");
+  keyTop = null;
+  relift(null);
 }
 
 // ---- keeping the app's process awake ----
@@ -399,6 +418,7 @@ function covers() {                             // a cover for each window that 
   });
 }
 function shown() {
+  if (!wins.length) keysBack();
   if (win) win.setHidden_(locked || (!wins.length && (!ghost || ghost.isHidden())));
   showCorner();
 }
