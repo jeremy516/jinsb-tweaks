@@ -1,11 +1,13 @@
-// SplitStack: two apps at once, one above the other, with a bar between them to resize and close.
-// Original script. How an app is shown inside a window of SpringBoard (its scene, SpringBoard's own
-// view for it, keeping it in front, the keyboard) follows MilkyWay as it is built into jinsb. The
-// names for the app in front, the recent apps, app icons, going home and the lock state were
-// learned from PullOver Pro (c1d3r, Jond_ie).
+// SplitStack: apps in windows on the iPhone, in the way of the iPad. Drag the corner of an app inwards and it becomes
+// a window; drag its title strip to move it, its corner to resize it, and flick it to the top or the bottom of the
+// screen to give it that half.
+// Original script. How an app is shown inside a window of SpringBoard (its scene, SpringBoard's own view for it,
+// keeping it in front, the keyboard) follows MilkyWay as it is built into jinsb. The names for the app in front, app
+// icons, going home, the lock state and the window that lets touches through were learned from PullOver Pro
+// (c1d3r, Jond_ie).
 if (typeof newClass !== "function") throw new Error("SplitStack needs \"Stay without jinsb\" (the gear on the Log tab)");
 
-const BAR = 30, MENU = "com.custom.splitstack.open", TOP = "com.custom.splitstack.top", BOTTOM = "com.custom.splitstack.bottom";
+const TITLE = 26, GRIP = 38, MOST = 3, MENU = "com.custom.splitstack.open";
 const app = cls("UIApplication").sharedApplication(), UIColor = cls("UIColor");
 const quiet = fn => { try { return fn(); } catch (e) { return null; } };
 const safe = (what, fn) => { try { return fn(); } catch (e) { log("SplitStack: " + what + " failed: " + e); return null; } };
@@ -18,17 +20,13 @@ function items(x) {
   if (x && has(x, "objectAtIndex:")) for (let i = 0, n = Number(quiet(() => x.count())) || 0; i < n; i++) out.push(x.objectAtIndex_(i));
   return out;
 }
-const active = () => !!(panes.top || panes.bottom || picking);
 
-let enabled = true, win = null, page = null, host = null, bar = null, grab = null;
-let share = null, dragging = false, locked = false, landscape = false;
+let enabled = true, win = null, ghost = null, cornerWindow = null, corner = null;
+let locked = false, landscape = false, move = null;
 let frontApp = null;                            // the app that has the whole screen; null on the Home Screen
-let picking = null;                             // the half that waits for an app to be chosen
-let chooser = null, choices = [], pillWindow = null;
-const panes = { top: null, bottom: null };      // { bid, scene, view, vc, handle, manager, hold, size, was, released }
-const wanted = new Map(), seen = new Map();     // apps being opened: bid -> half, bid -> scene
-const other = half => half === "top" ? "bottom" : "top";
-const open = () => [panes.top, panes.bottom].filter(Boolean);
+const wins = [];                                // the app windows, the one in front last:
+                                                // { bid, scene, handle, manager, vc, view, inner, hold, size, was, released, frame, box, strip, grip }
+const wanted = new Map(), seen = new Map();     // apps being opened: bid -> frame, bid -> scene
 
 // ---- the screen ----
 function windowScene() {
@@ -46,10 +44,7 @@ function windowScene() {
   return best;
 }
 function screen() { const b = cls("UIScreen").mainScreen().bounds(); return [b[2], b[3]]; }
-function split() {
-  if (share === null) { const n = Number(pref("share")); share = (n >= 30 && n <= 70 ? n : 50) / 100; }
-  return Math.round(screen()[1] * share);
-}
+const headroom = () => screen()[1] > 780 ? 56 : 24;      // the status bar, and the island
 
 // ---- finding an app's scene ----
 const idOf = x => has(x, "identifier") ? quiet(() => x.identifier()) : has(x, "sceneIdentifier") ? quiet(() => x.sceneIdentifier()) : null;
@@ -101,15 +96,14 @@ function handleOf(scene) {
   return [null, null];
 }
 
-// ---- what the app is told: in front, as large as its half, no room kept for the edge it does not touch ----
+// ---- what the app is told: in front, as large as its window, no room kept for the edges of the screen ----
 function tune(m, p) {
   m.setForeground_(true);
   if (has(m, "setDeactivationReasons:")) m.setDeactivationReasons_(0);
   if (has(m, "setOccluded:")) m.setOccluded_(false);
   if (has(m, "setFrame:")) m.setFrame_([0, 0, p.size[0], p.size[1]]);
   if (p.was.insets && has(m, "setSafeAreaInsetsPortrait:")) {
-    const i = p.was.insets;
-    m.setSafeAreaInsetsPortrait_(p === panes.top ? [i[0], i[1], 0, i[3]] : [0, i[1], i[2], i[3]]);
+    m.setSafeAreaInsetsPortrait_([0, 0, 0, 0]);
   }
   return m;
 }
@@ -131,10 +125,10 @@ function release(p, background) {               // give the app back as it was
     p.scene.updateSettings_withTransitionContext_(m, null);
   });
 }
-const paneOf = scene => open().find(p => same(p.scene, scene)) || null;
+const paneOf = scene => wins.find(p => same(p.scene, scene)) || null;
 
 hook("FBScene", "updateSettings:withTransitionContext:completion:", (self, orig, settings, context, done) => {
-  if (!wanted.size && !panes.top && !panes.bottom) return orig();
+  if (!wanted.size && !wins.length) return orig();
   if (wanted.size) { const id = idOf(self); for (const bid of wanted.keys()) if (isFor(id, bid)) seen.set(bid, self); }
   const p = paneOf(self);
   const m = p && !p.released && settings ? quiet(() => tune(settings.mutableCopy(), p)) : null;
@@ -147,19 +141,20 @@ hook("FBSceneLayerManager", "_setLayers:", (self, orig, layers) => {
   for (const bid of wanted.keys()) if (isFor(id, bid)) seen.set(bid, scene);
 });
 hook("_UISceneHostingActivationStateHostComponent", "setForeground:", (self, orig, front) => {
-  if (front || (!panes.top && !panes.bottom)) return orig();
+  if (front || !wins.length) return orig();
   const scene = has(self, "hostScene") ? quiet(() => self.hostScene()) : null;
   const id = scene && has(scene, "persistentIdentifier") ? quiet(() => scene.persistentIdentifier()) : scene ? idOf(scene) : null;
-  if (open().some(p => !p.released && isFor(id, p.bid))) orig(true); else orig();
+  if (wins.some(p => !p.released && isFor(id, p.bid))) orig(true); else orig();
 });
 hook("SBApplication", "_didExitWithContext:", (self, orig) => {
   const bid = quiet(() => self.bundleIdentifier());
   orig();
-  for (const half of ["top", "bottom"]) if (panes[half] && panes[half].bid === bid) after(0, () => closeHalf(half, false));
+  const p = wins.find(x => x.bid === bid);
+  if (p) after(0, () => safe("close", () => closeWindow(p)));
 });
 
 // ---- the keyboard (MilkyWay's three steps) ----
-function ours(window) { return active() && same(window, win); }
+function ours(window) { return wins.length > 0 && same(window, win); }
 hook("SBKeyboardFocusCoordinator", "shouldAllowInteractionTrackingKeyboardFocusUpdateForWindow:", (self, orig, window) => ours(window) ? false : orig());
 hook("SpringBoard", "_systemShellAllowsInteractionTrackingKeyboardFocusUpdateForWindow:", (self, orig, window) => ours(window) ? false : orig());
 function listed(p, add) {
@@ -180,7 +175,7 @@ function keyboard(p) {
     if (fresh) p.scene.addExtension_(Ext);
     const part = p.scene.componentForExtension_ofClass_(Ext, Part);
     if (!part) return;
-    part.setValue_forKey_(page, "_firstResponderTrackingSelectionPath");
+    part.setValue_forKey_(p.path, "_firstResponderTrackingSelectionPath");
     if (fresh) part.sceneDidActivate_(p.scene);
   });
 }
@@ -197,80 +192,137 @@ function hold(bid) {
   });
 }
 
-// ---- the window, and the bar between the two apps ----
-const Bar = newClass("ClaudeSplitStackBar", "UIView", {
-  "ss_top:": ["v24@0:8@16", () => safe("close top", () => closeHalf("top", true))],
-  "ss_bottom:": ["v24@0:8@16", () => safe("close bottom", () => closeHalf("bottom", true))],
-  "ss_pan:": ["v24@0:8@16", (self, orig, g) => safe("drag", () => dragged(g))],
-  "ss_home:": ["v24@0:8@16", () => safe("home", endSplit)],
-  "ss_pick:": ["v24@0:8@16", (self, orig, sender) => safe("pick", () => picked(choices[Number(sender.tag())]))],
-  "ss_cancel:": ["v24@0:8@16", () => safe("cancel", cancelled)],
-  "ss_pill:": ["v24@0:8@16", () => safe("pill", () => { if (frontApp && !active()) startSplit(frontApp, true); })],
+// ---- the windows ----
+// One object is the target of every button and gesture of a window: its title strip.
+const Strip = newClass("ClaudeSplitStackStrip", "UIView", {
+  "ss_move:": ["v24@0:8@16", (self, orig, g) => safe("move", () => moved(owner(self), g))],
+  "ss_size:": ["v24@0:8@16", (self, orig, g) => safe("resize", () => resized(owner(self), g))],
+  "ss_close:": ["v24@0:8@16", self => safe("close", () => closeWindow(owner(self)))],
+  "ss_full:": ["v24@0:8@16", self => safe("full screen", () => fullScreen(owner(self)))],
+  "ss_corner:": ["v24@0:8@16", (self, orig, g) => safe("corner", () => cornered(g))],
 });
-function button(title, action, x, mask, wide) {
-  const b = cls("UIButton").buttonWithType_(1);
-  b.setFrame_([x, 0, wide || 76, BAR]); b.setAutoresizingMask_(mask);
-  b.setTitle_forState_(title, 0); b.setTintColor_(UIColor.whiteColor());
-  b.titleLabel().setFont_(cls("UIFont").boldSystemFontOfSize_(13));
-  b.addTarget_action_forControlEvents_(bar, action, 64);
-  bar.addSubview_(b);
+// Touches beside the windows go on to what is below. SpringBoard has a window for that; without it, one of our own.
+function overlay(ws) {
+  const Pass = cls("SBFTouchPassThroughWindow");
+  if (Pass && quiet(() => Pass.instancesRespondToSelector_("initWithWindowScene:role:debugName:")))
+    return Pass.alloc().initWithWindowScene_role_debugName_(ws, null, "SplitStack");
+  const Own = newClass("ClaudeSplitStackWindow", "UIWindow", {
+    "pointInside:withEvent:": ["B40@0:8{CGPoint=dd}16@32", (self, orig, at) => !!ghost && !ghost.isHidden() || wins.some(p => inside(p.frame, at))],
+  });
+  return Own.alloc().initWithWindowScene_(ws);
 }
+const inside = (f, at) => at[0] >= f[0] && at[1] >= f[1] && at[0] < f[0] + f[2] && at[1] < f[1] + f[3];
+const owner = strip => wins.find(p => same(p.strip, strip)) || null;
 function build() {
   if (win) return true;
-  const ws = windowScene(), w = screen()[0];
+  const ws = windowScene(), [w, h] = screen();
   if (!ws) { log("SplitStack: no window scene"); return false; }
-  win = cls("UIWindow").alloc().initWithWindowScene_(ws);
-  win.setWindowLevel_(950); win.setBackgroundColor_(UIColor.blackColor()); win.setClipsToBounds_(true);
-  page = cls("UIViewController").alloc().init(); host = page.view();
-  host.setBackgroundColor_(UIColor.blackColor()); win.setRootViewController_(page);
-  bar = Bar.alloc().initWithFrame_([0, 0, w, BAR]);
-  bar.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.08, 1));
-  grab = cls("UIView").alloc().initWithFrame_([w / 2 - 52, BAR / 2 - 2.5, 48, 5]);
-  grab.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.55)); grab.layer().setCornerRadius_(2.5);
-  grab.setUserInteractionEnabled_(false); bar.addSubview_(grab);
-  button("✕ Top", "ss_top:", 8, 4);
-  button("✕ Bottom", "ss_bottom:", w - 84, 1);
-  button("Home", "ss_home:", w / 2 + 4, 0, 52);
-  bar.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(bar, "ss_pan:"));
-  host.addSubview_(bar);
+  win = overlay(ws);
+  win.setFrame_([0, 0, w, h]); win.setWindowLevel_(950); win.setBackgroundColor_(UIColor.clearColor());
+  ghost = cls("UIView").alloc().initWithFrame_([0, 0, w, h]);          // where the window will be, while a corner is dragged
+  ghost.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.22)); ghost.layer().setCornerRadius_(22);
+  ghost.setUserInteractionEnabled_(false); ghost.setHidden_(true);
+  win.addSubview_(ghost);
   return true;
 }
-function place(p, rect) {
-  p.size = [rect[2], rect[3]];
-  if (p.vc && has(p.vc, "setContentReferenceSize:withContentOrientation:andContainerOrientation:"))
-    quiet(() => p.vc.setContentReferenceSize_withContentOrientation_andContainerOrientation_(p.size, 1, 1));
-  p.view.setFrame_(rect);
-  for (const inner of p.inner) quiet(() => inner.setFrame_([0, 0, rect[2], rect[3]]));
+function dot(p, white, x, action) {
+  const b = cls("UIButton").buttonWithType_(0);
+  b.setFrame_([x, 0, 30, TITLE]);
+  const mark = cls("UIView").alloc().initWithFrame_([9, TITLE / 2 - 6, 12, 12]);
+  mark.setBackgroundColor_(white); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
+  b.addSubview_(mark);
+  b.addTarget_action_forControlEvents_(p.strip, action, 64);
+  p.strip.addSubview_(b);
+}
+function frameWindow(p) {                       // the box around the app: title strip, the app, the corner to resize
+  const [x, y, w, h] = p.frame;
+  p.box = cls("UIView").alloc().initWithFrame_(p.frame);
+  p.box.setBackgroundColor_(UIColor.blackColor()); p.box.setClipsToBounds_(true); p.box.layer().setCornerRadius_(18);
+  p.strip = Strip.alloc().initWithFrame_([0, 0, w, TITLE]);
+  p.strip.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.13, 1)); p.strip.setAutoresizingMask_(2);
+  const pill = cls("UIView").alloc().initWithFrame_([w / 2 - 22, TITLE / 2 - 2.5, 44, 5]);
+  pill.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.5)); pill.layer().setCornerRadius_(2.5);
+  pill.setAutoresizingMask_(1 | 4); pill.setUserInteractionEnabled_(false);
+  p.strip.addSubview_(pill);
+  dot(p, UIColor.colorWithRed_green_blue_alpha_(1, 0.37, 0.34, 1), 4, "ss_close:");
+  dot(p, UIColor.colorWithRed_green_blue_alpha_(0.16, 0.78, 0.25, 1), 32, "ss_full:");
+  p.strip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_move:"));
+  p.grip = cls("UIView").alloc().initWithFrame_([w - GRIP, h - GRIP, GRIP, GRIP]);
+  p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(UIColor.clearColor());
+  const mark = cls("UIView").alloc().initWithFrame_([GRIP - 18, GRIP - 18, 12, 12]);
+  mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.75)); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
+  p.grip.addSubview_(mark);
+  p.grip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_size:"));
+  p.path = cls("UIViewController").alloc().init();              // for the keyboard: where key events go on from
+  p.box.addSubview_(p.strip);
+}
+function fit(frame) {                           // not smaller than it can be used, and its title strip stays in reach
+  const [sw, sh] = screen(), top = headroom();
+  const w = Math.round(Math.min(sw, Math.max(200, frame[2]))), h = Math.round(Math.min(sh - top, Math.max(220, frame[3])));
+  return [Math.round(Math.min(sw - 80, Math.max(80 - w, frame[0]))), Math.round(Math.min(sh - TITLE - 40, Math.max(top, frame[1]))), w, h];
+}
+function place(p) {                             // the window at p.frame, and the app as large as its part of it
+  const [x, y, w, h] = p.frame;
+  p.size = [w, h - TITLE];
+  p.box.setFrame_(p.frame);
+  if (p.view) {
+    p.view.setTransform_([1, 0, 0, 1, 0, 0]);
+    if (p.vc && has(p.vc, "setContentReferenceSize:withContentOrientation:andContainerOrientation:"))
+      quiet(() => p.vc.setContentReferenceSize_withContentOrientation_andContainerOrientation_(p.size, 1, 1));
+    p.view.setFrame_([0, TITLE, w, h - TITLE]);
+    for (const inner of p.inner) quiet(() => inner.setFrame_([0, 0, w, h - TITLE]));
+  }
   push(p);
 }
-function layout() {
-  if (!win) return;
-  const t = panes.top, b = panes.bottom;
-  if (picking && panes[picking]) picking = null;
-  if (chooser && !picking) chooser.setHidden_(true);
-  if (!active()) { win.setHidden_(true); showPill(); return; }
-  const [w, h] = screen(), y = split(), halves = { top: [0, 0, w, y - BAR / 2], bottom: [0, y + BAR / 2, w, h - y - BAR / 2] };
-  win.setFrame_([0, 0, w, h]); host.setFrame_([0, 0, w, h]);
-  if (t) place(t, halves.top);
-  if (b) place(b, halves.bottom);
-  if (picking) choose(halves[picking]);
-  bar.setFrame_([0, y - BAR / 2, w, BAR]);
-  host.bringSubviewToFront_(bar);
-  win.setHidden_(locked);
-  showPill();
+function raise(p) {
+  const at = wins.indexOf(p);
+  if (at < 0 || at === wins.length - 1) return;
+  wins.splice(at, 1); wins.push(p);
+  win.bringSubviewToFront_(p.box);
 }
-function dragged(g) {
-  const state = Number(g.state()), h = screen()[1];              // 1 began, 2 changed, 3 ended, 4 cancelled
-  const at = g.locationInView_(host)[1] + win.frame()[1];        // where the finger is on the screen
-  if (state === 1) dragging = true;
-  if (state === 1 || state === 2) { bar.setCenter_([bar.center()[0], at - win.frame()[1]]); return; }
-  dragging = false;
-  if (state !== 3) { layout(); return; }
-  const part = at / h;
-  if (part < 0.14 && panes.top) return closeHalf("top", true);
-  if (part > 0.86 && panes.bottom) return closeHalf("bottom", true);
-  share = Math.min(0.72, Math.max(0.28, part));
-  layout();
+function shown() {
+  if (win) win.setHidden_(locked || (!wins.length && (!ghost || ghost.isHidden())));
+  showCorner();
+}
+// Dragging the title strip moves the window. Let go at the top or the bottom edge, or flick it there, and it takes
+// that half of the screen.
+function moved(p, g) {
+  if (!p) return;
+  const state = Number(g.state());              // 1 began, 2 changed, 3 ended, 4 cancelled
+  if (state === 1) { raise(p); move = { p, from: p.frame.slice() }; return; }
+  if (!move || move.p !== p) return;
+  const t = g.translationInView_(win), f = move.from;
+  if (state === 2) { p.box.setFrame_([f[0] + t[0], f[1] + t[1], f[2], f[3]]); return; }
+  move = null;
+  if (state !== 3) { place(p); return; }
+  const [sw, sh] = screen(), top = headroom(), at = g.locationInView_(win)[1], speed = g.velocityInView_(win)[1];
+  const half = Math.round((sh - top) / 2);
+  if (at < top + 30 || speed < -1400) p.frame = [0, top, sw, half];
+  else if (at > sh - 70 || speed > 1400) p.frame = [0, top + half, sw, sh - top - half];
+  else p.frame = fit([f[0] + t[0], f[1] + t[1], f[2], f[3]]);
+  place(p);
+}
+// Dragging the corner resizes it. While the finger moves the app is only stretched; it is told its new size at the end.
+function resized(p, g) {
+  if (!p) return;
+  const state = Number(g.state());
+  if (state === 1) { raise(p); move = { p, from: p.frame.slice() }; return; }
+  if (!move || move.p !== p) return;
+  const t = g.translationInView_(win), f = move.from;
+  const now = fit([f[0], f[1], f[2] + t[0], f[3] + t[1]]);
+  now[0] = f[0]; now[1] = f[1];
+  if (state === 2) {
+    p.box.setFrame_(now);
+    if (p.view) {
+      const kx = now[2] / f[2], ky = (now[3] - TITLE) / (f[3] - TITLE);
+      p.view.setTransform_([kx, 0, 0, ky, 0, 0]);
+      p.view.setCenter_([now[2] / 2, TITLE + (now[3] - TITLE) / 2]);
+    }
+    return;
+  }
+  move = null;
+  if (state === 3) p.frame = now;
+  place(p);
 }
 
 // ---- opening and closing ----
@@ -311,196 +363,146 @@ function sceneView(p) {                         // SpringBoard's own view of the
     return box;
   });
 }
-function attach(half, bid, scene) {
+function attach(bid, scene, frame) {
   if (!enabled || !build()) return;
-  const [w, h] = screen(), y = split(), now = quiet(() => scene.settings());
-  const [handle, manager] = handleOf(scene);
-  const p = { bid, scene, handle, manager, vc: null, view: null, inner: [], hold: null, released: false,
-    size: half === "top" ? [w, y - BAR / 2] : [w, h - y - BAR / 2],
+  const now = quiet(() => scene.settings()), [handle, manager] = handleOf(scene);
+  const p = { bid, scene, handle, manager, vc: null, view: null, inner: [], hold: null, released: false, frame: fit(frame),
     was: { frame: now && has(now, "frame") ? quiet(() => now.frame()) : null,
            insets: now && has(now, "safeAreaInsetsPortrait") ? quiet(() => now.safeAreaInsetsPortrait()) : null } };
-  panes[half] = p;
+  p.size = [p.frame[2], p.frame[3] - TITLE];
+  wins.push(p);
   push(p);
   p.view = sceneView(p);
-  if (!p.view) { panes[half] = null; release(p, true); log("SplitStack: could not show " + bid); picking = half; layout(); return; }
+  if (!p.view) { wins.pop(); release(p, true); log("SplitStack: could not show " + bid); shown(); return; }
+  frameWindow(p);
   p.view.setClipsToBounds_(true);
-  host.addSubview_(p.view);
+  p.box.insertSubview_belowSubview_(p.view, p.strip);
+  p.box.addSubview_(p.grip);
+  win.addSubview_(p.box);
   p.hold = hold(bid);
-  layout();
+  place(p);
+  shown();
   keyboard(p);
-  log("SplitStack: " + bid + " on the " + half + (p.vc ? "" : " (layers only)") + (handle ? "" : ", no scene handle"));
+  log("SplitStack: " + bid + " in a window" + (p.vc ? "" : " (layers only)") + (handle ? "" : ", no scene handle"));
 }
-function openHalf(half, bid) {
-  if (!enabled || !bid || wanted.has(bid)) return;
-  if (panes[other(half)] && panes[other(half)].bid === bid) {    // it is in the other half: move it over
-    if (panes[half]) return log("SplitStack: " + bid + " is already shown");
-    panes[half] = panes[other(half)]; panes[other(half)] = null; layout(); return;
-  }
-  if (panes[half] && panes[half].bid === bid) return;
-  if (panes[half]) { const old = panes[half]; panes[half] = null; detach(old, true); }
-  wanted.set(bid, half); seen.delete(bid);
+function defaultFrame() {
+  const [sw, sh] = screen(), top = headroom(), n = wins.length;
+  return [Math.round(sw * 0.05) + 14 * n, top + 24 + 34 * n, Math.round(sw * 0.9), Math.round(sh * 0.52)];
+}
+function openWindow(bid, frame) {
+  if (!enabled || locked || !bid || wanted.has(bid)) return;
+  const have = wins.find(p => p.bid === bid);
+  if (have) { raise(have); return; }
+  if (wins.length + wanted.size >= MOST) return log("SplitStack: " + MOST + " windows at most");
+  wanted.set(bid, frame || defaultFrame()); seen.delete(bid);
   safe("launch", () => app.launchApplicationWithIdentifier_suspended_(bid, true));
   let tries = 0;
   const look = () => {
-    if (wanted.get(bid) !== half) return;
+    const to = wanted.get(bid);
+    if (!to) return;
     const scene = enabled ? findScene(bid) : null;
-    if (scene) { wanted.delete(bid); seen.delete(bid); safe("open", () => attach(half, bid, scene)); return; }
-    if (!enabled || ++tries > 30) { wanted.delete(bid); log("SplitStack: no scene found for " + bid); if (enabled && !panes[half]) picking = half; layout(); return; }
+    if (scene) { wanted.delete(bid); seen.delete(bid); safe("open", () => attach(bid, scene, to)); return; }
+    if (!enabled || ++tries > 30) { wanted.delete(bid); log("SplitStack: no scene found for " + bid); shown(); return; }
     after(0.3, look);
   };
   after(0.3, look);
 }
 function detach(p, background) {
+  const at = wins.indexOf(p);
+  if (at >= 0) wins.splice(at, 1);
   listed(p, false);
   if (p.hold) quiet(() => p.hold.invalidate());
   release(p, background);
-  if (p.view) quiet(() => p.view.removeFromSuperview());
+  if (p.box) quiet(() => p.box.removeFromSuperview());
   if (p.vc && has(p.vc, "invalidate")) quiet(() => p.vc.invalidate());
+  shown();
 }
-// byUser: the user closed this half; the app in the other half then takes the whole screen, if set so
-function closeHalf(half, byUser) {
-  const p = panes[half], rest = panes[other(half)];
-  if (!p) return;
-  panes[half] = null;
-  detach(p, true);
-  if (byUser && rest && pref("promote") !== false) return fullScreen(other(half));
-  picking = rest ? half : null;                 // the app that is left waits for a new neighbour
-  share = null;
-  layout();
-}
-function fullScreen(half) {                     // the split ends, and this app takes the whole screen
-  const p = panes[half];
-  panes[half] = null;
-  closeAll();
+function closeWindow(p) { if (p) detach(p, true); }
+function fullScreen(p) {                        // the green button: the app takes the whole screen again
   if (!p) return;
   detach(p, false);
   safe("full screen", () => app.launchApplicationWithIdentifier_suspended_(p.bid, false));
 }
 function closeAll() {
-  wanted.clear(); seen.clear(); picking = null; share = null;
-  for (const half of ["top", "bottom"]) if (panes[half]) { const p = panes[half]; panes[half] = null; detach(p, true); }
-  layout();
-}
-const endSplit = closeAll;                      // the Home button on the bar
-function cancelled() {                          // the chooser's Cancel: the app that is open goes back to the whole screen
-  const half = panes.top ? "top" : panes.bottom ? "bottom" : null;
-  if (half && wanted.size === 0) fullScreen(half); else closeAll();
+  wanted.clear(); seen.clear(); move = null;
+  for (const p of wins.slice()) detach(p, true);
+  if (ghost) ghost.setHidden_(true);
+  shown();
 }
 
-// ---- starting, and choosing the second app ----
+// ---- the corner of an app that has the whole screen: drag it inwards and the app becomes a window ----
 function goHome() {
   if (has(app, "_simulateHomeButtonPressWithCompletion:")) app._simulateHomeButtonPressWithCompletion_(null);
   else if (has(app, "_simulateHomeButtonPress")) app._simulateHomeButtonPress();
   else log("SplitStack: cannot go to the Home Screen");
 }
-function startSplit(bid, inFront) {             // bid goes on top, and the bottom half asks for the second app
-  if (!enabled || locked || !build()) return;
-  closeAll();
-  picking = "bottom";
-  if (!inFront) { openHalf("top", bid); layout(); return; }
-  wanted.set(bid, "top");                       // (nothing else is opened meanwhile)
-  layout();
-  safe("home", goHome);                         // an app that has the whole screen cannot be shown in a half as well
-  after(0.7, () => { if (wanted.get(bid) !== "top") return; wanted.delete(bid); safe("open", () => openHalf("top", bid)); });
+function windowed(bid, frame) {                 // an app that has the whole screen cannot be shown in a window as well: home first
+  if (!bid || wanted.has(bid) || wins.length + wanted.size >= MOST) return;
+  wanted.set(bid, null);                        // (so that nothing else opens it meanwhile)
+  safe("home", goHome);
+  after(0.7, () => { if (wanted.get(bid) !== null) return; wanted.delete(bid); safe("open", () => openWindow(bid, frame)); });
 }
-function picked(bid) {
-  const half = picking;
-  if (!half || !bid) return;
-  picking = null;
-  layout();
-  openHalf(half, bid);
-}
-function recentApps(most) {
-  const out = [], skip = [frontApp, ...open().map(p => p.bid), ...wanted.keys()];
-  const all = quiet(() => cls("SBMainSwitcherControllerCoordinator").sharedInstance().recentAppLayouts());
-  for (const layoutOf of items(all)) {
-    const first = items(quiet(() => layoutOf.allItems()))[0];
-    const bid = first && has(first, "bundleIdentifier") ? quiet(() => first.bundleIdentifier()) : null;
-    if (bid && !skip.includes(bid) && !out.includes(bid)) out.push(String(bid));
-    if (out.length >= most) break;
+function cornered(g) {
+  const state = Number(g.state()), top = headroom(), [sw, sh] = screen();
+  if (!frontApp || !build()) return;
+  if (has(g, "translationInView:")) {           // the drag
+    const at = g.locationInView_(win), frame = fit([0, top, at[0], at[1] - top]);
+    frame[0] = 0; frame[1] = top;
+    if (state === 1 || state === 2) { ghost.setFrame_(frame); if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); } return; }
+    ghost.setHidden_(true);
+    if (state === 3 && (at[0] < sw - 40 || at[1] < sh - 40)) windowed(frontApp, frame); else shown();
+    return;
   }
-  return out;
+  if (state === 3) windowed(frontApp, defaultFrame());          // a tap
 }
-function choose(rect) {
-  const [x, y, w, h] = rect, head = picking === "top" ? Math.max(0, Number(pref("pillY")) || 56) : 0;
-  if (!chooser) { chooser = cls("UIView").alloc().initWithFrame_(rect); chooser.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.11, 1)); chooser.setClipsToBounds_(true); host.addSubview_(chooser); }
-  chooser.setFrame_(rect); chooser.setHidden_(false);
-  const cell = w / 4, row = 96, most = Math.min(16, 4 * Math.max(1, Math.floor((h - head - 58) / row)));
-  const apps = recentApps(most), key = apps.join(",") + "|" + rect.join(",");
-  if (chooser.accessibilityIdentifier() === key) return;
-  chooser.setAccessibilityIdentifier_(key);
-  for (const old of items(quiet(() => chooser.subviews()))) old.removeFromSuperview();
-  choices = apps;
-  const label = (text, frame, size, alpha) => {
-    const l = cls("UILabel").alloc().initWithFrame_(frame);
-    l.setText_(text); l.setTextAlignment_(1); l.setTextColor_(UIColor.colorWithWhite_alpha_(1, alpha));
-    l.setFont_(cls("UIFont").systemFontOfSize_(size)); l.setNumberOfLines_(2); chooser.addSubview_(l);
-  };
-  label(apps.length ? "Choose the second app" : "No recent apps. Open the app you want once, then try again.", [16, head + 8, w - 32, 40], 15, 0.8);
-  const cancel = cls("UIButton").buttonWithType_(1);
-  cancel.setFrame_([w - 84, head + 8, 76, 40]); cancel.setTitle_forState_("Cancel", 0); cancel.setTintColor_(UIColor.whiteColor());
-  cancel.addTarget_action_forControlEvents_(bar, "ss_cancel:", 64); chooser.addSubview_(cancel);
-  const scale = Number(device.scale) || 3, controller = quiet(() => cls("SBApplicationController").sharedInstance());
-  apps.forEach((bid, i) => {
-    const cx = cell * (i % 4) + cell / 2, top = head + 56 + row * Math.floor(i / 4);
-    const b = cls("UIButton").buttonWithType_(0);
-    b.setFrame_([cx - 30, top, 60, 60]); b.setTag_(i);
-    const picture = quiet(() => cls("UIImage")._applicationIconImageForBundleIdentifier_format_scale_(bid, 2, scale));
-    if (picture) b.setImage_forState_(picture, 0); else { b.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.2)); b.layer().setCornerRadius_(14); }
-    b.addTarget_action_forControlEvents_(bar, "ss_pick:", 64); chooser.addSubview_(b);
-    const found = controller ? quiet(() => controller.applicationWithBundleIdentifier_(bid)) : null;
-    label(String((found && has(found, "displayName") && quiet(() => found.displayName())) || bid), [cx - cell / 2 + 2, top + 62, cell - 4, 18], 11, 0.85);
-  });
-}
-
-// ---- the pill at the top of an app, as on the iPad ----
-function showPill() {
-  const want = enabled && !locked && !landscape && !!frontApp && !active() && pref("pill") !== false;
-  if (!pillWindow) {
-    if (!want || !build()) return;
-    const ws = windowScene();
+function showCorner() {
+  const want = enabled && !locked && !landscape && !!frontApp && !wanted.size && pref("corner") !== false;
+  if (!cornerWindow) {
+    const ws = want ? windowScene() : null;
     if (!ws) return;
-    pillWindow = cls("UIWindow").alloc().initWithWindowScene_(ws);
-    pillWindow.setWindowLevel_(949); pillWindow.setBackgroundColor_(UIColor.clearColor());
-    const b = cls("UIButton").buttonWithType_(0);
-    b.setFrame_([8, 4, 44, 16]); b.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0, 0.45)); b.layer().setCornerRadius_(8);
-    b.setTitle_forState_("•••", 0); b.titleLabel().setFont_(cls("UIFont").boldSystemFontOfSize_(13));
-    b.addTarget_action_forControlEvents_(bar, "ss_pill:", 64);
-    pillWindow.addSubview_(b);
+    cornerWindow = cls("UIWindow").alloc().initWithWindowScene_(ws);
+    cornerWindow.setWindowLevel_(949); cornerWindow.setBackgroundColor_(UIColor.clearColor());
+    corner = Strip.alloc().initWithFrame_([0, 0, 34, 34]);
+    corner.setBackgroundColor_(UIColor.clearColor());
+    const mark = cls("UIView").alloc().initWithFrame_([14, 14, 12, 12]);
+    mark.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.6)); mark.layer().setCornerRadius_(6); mark.setUserInteractionEnabled_(false);
+    const edge = cls("UIView").alloc().initWithFrame_([12, 12, 16, 16]);
+    edge.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0, 0.35)); edge.layer().setCornerRadius_(8); edge.setUserInteractionEnabled_(false);
+    corner.addSubview_(edge); corner.addSubview_(mark);
+    corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
+    corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
+    cornerWindow.addSubview_(corner);
   }
-  if (want) pillWindow.setFrame_([screen()[0] / 2 - 30, Math.max(0, Number(pref("pillY")) || 56), 60, 24]);
-  if (quiet(() => pillWindow.isHidden()) !== !want) pillWindow.setHidden_(!want);
+  const [sw, sh] = screen();
+  if (want) cornerWindow.setFrame_([sw - 36, sh - 36, 34, 34]);
+  if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
   orig();
   frontApp = has(display, "bundleIdentifier") ? quiet(() => display.bundleIdentifier()) : null;
-  // An app was opened for real while the split is up (from a notification, say): the split makes way.
-  if (frontApp && active() && !wanted.has(frontApp)) safe("make way", () => {
-    for (const half of ["top", "bottom"]) if (panes[half] && panes[half].bid === frontApp) { const p = panes[half]; panes[half] = null; detach(p, false); }
-    closeAll();
-  });
-  safe("pill", showPill);
+  const p = frontApp ? wins.find(x => x.bid === frontApp) : null;       // opened for real: it is no window any more
+  if (p) safe("make way", () => detach(p, false));
+  safe("corner", showCorner);
 });
 hook("SBLockStateAggregator", "_updateLockState", (self, orig) => {
   orig();
   locked = Number(quiet(() => self.lockState())) !== 0;
-  if (win && active()) win.setHidden_(locked);
-  safe("pill", showPill);
+  safe("lock", shown);
 });
 hook("SBWallpaperController", "activeInterfaceOrientationDidChangeToOrientation:willAnimateWithDuration:fromOrientation:", (self, orig, to) => {
   orig();
   landscape = Number(to) >= 3;
-  safe("pill", showPill);
+  safe("corner", showCorner);
 });
 
-// ---- hold an icon: Open in Split View ----
+// ---- hold an icon: Open in Window ----
 hook("SBIconView", "applicationShortcutItems", (self, orig) => {
   const list = orig(), Item = cls("SBSApplicationShortcutItem");
   if (!enabled || !Item) return list;
   const bid = has(self, "applicationBundleIdentifierForShortcuts") ? quiet(() => self.applicationBundleIdentifierForShortcuts()) : null;
   if (!bid) return list;
   const out = Array.isArray(list) ? list.slice() : [];
-  for (const [type, title] of [[MENU, "Open in Split View"]]) {
+  for (const [type, title] of [[MENU, "Open in Window"]]) {
     const item = Item.alloc().init();
     item.setLocalizedTitle_(title); item.setBundleIdentifierToLaunch_(String(bid)); item.setType_(type);
     out.push(item);
@@ -509,9 +511,9 @@ hook("SBIconView", "applicationShortcutItems", (self, orig) => {
 });
 function chosen(item, bid) {
   const type = item ? quiet(() => item.type()) : null;
-  if (type !== MENU && type !== TOP && type !== BOTTOM) return false;
+  if (type !== MENU) return false;
   const target = bid || quiet(() => item.bundleIdentifierToLaunch());
-  if (target) after(0.35, () => safe("open", () => startSplit(String(target), false)));   // once the menu is gone
+  if (target) after(0.35, () => safe("open", () => openWindow(String(target), null)));   // once the menu is gone
   return true;
 }
 hook("SBHIconViewApplicationShortcutsContextMenuProvider", "shouldActivateApplicationShortcutItem:atIndex:forIconView:",
@@ -521,18 +523,18 @@ hook("+SBHIconViewApplicationShortcutsContextMenuProvider", "activateShortcut:wi
 
 // ---- staying right ----
 every(2, () => {
-  if (!win || !active() || locked || dragging) return;
+  if (!win || !wins.length || locked || move) return;
   const s = quiet(() => win.windowScene());
   if (!s || quiet(() => s.activationState()) === -1) { const now = windowScene(); if (now) quiet(() => win.setWindowScene_(now)); }
   if (quiet(() => win.isHidden())) win.setHidden_(false);
-  for (const p of open()) push(p);
+  for (const p of wins) push(p);
 });
-onPrefs(() => { share = null; if (!dragging) safe("layout", layout); safe("pill", showPill); });
-onSwitch(on => { enabled = !!on; if (!enabled) safe("close", closeAll); safe("pill", showPill); });
+onPrefs(() => safe("corner", showCorner));
+onSwitch(on => { enabled = !!on; if (!enabled) safe("close", closeAll); safe("corner", showCorner); });
 locked = !!quiet(() => cls("SBLockScreenManager").sharedInstance().isUILocked());
-after(1, () => safe("pill", () => {
+after(1, () => safe("corner", () => {
   const front = has(app, "_accessibilityFrontMostApplication") ? quiet(() => app._accessibilityFrontMostApplication()) : null;
   if (front && has(front, "bundleIdentifier")) frontApp = quiet(() => front.bundleIdentifier());
-  showPill();
+  showCorner();
 }));
 log("SplitStack: ready");

@@ -1,44 +1,20 @@
 {
  "id": "com.custom.splitstack",
  "name": "SplitStack",
- "version": "0.2.0",
+ "version": "0.3.0",
  "author": "Made with Claude",
- "description": "Two apps at once, one above the other, like Split View on the iPad. Tap the ••• pill at the top of an app, then choose the second app. Drag the bar between them to resize, or to an edge to close.",
+ "description": "Apps in windows, in the way of the iPad. Drag the bottom right corner of an app inwards and it becomes a window. Move it by its top strip, resize it by its corner, and flick it to the top or bottom to give it that half of the screen.",
  "section": "Multitasking",
  "prefs": [
   {
-   "key": "pill",
-   "title": "Show the ••• pill in apps",
-   "kind": "switch",
-   "default": true
-  },
-  {
-   "key": "pillY",
-   "title": "Pill: distance from the top",
-   "kind": "slider",
-   "min": 0,
-   "max": 140,
-   "step": 2,
-   "default": 56
-  },
-  {
-   "key": "share",
-   "title": "Top app's share of the screen (%)",
-   "kind": "slider",
-   "min": 30,
-   "max": 70,
-   "step": 1,
-   "default": 50
-  },
-  {
-   "key": "promote",
-   "title": "When one app is closed, open the other full screen",
+   "key": "corner",
+   "title": "Show the corner handle in apps",
    "kind": "switch",
    "default": true
   },
   {
    "kind": "note",
-   "title": "In an app, tap the ••• pill: the app moves to the top half and you choose a recent app for the bottom. Or hold an icon on the Home Screen and choose Open in Split View. On the bar: drag to resize, drag to the top or bottom edge to close that app, ✕ closes one app, Home closes both. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only."
+   "title": "In an app, drag the dot in the bottom right corner inwards (or tap it): the app becomes a window. Or hold an icon on the Home Screen and choose Open in Window. Drag the strip at the top of a window to move it; let go at the top or bottom edge, or flick it there, and it takes that half. Drag the dot in its corner to resize. Red closes, green goes back to full screen. Up to 3 windows. Needs \"Stay without jinsb\" on (the gear on the Log tab). Portrait only."
   }
  ]
 }
