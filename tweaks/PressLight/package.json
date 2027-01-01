@@ -1,0 +1,14 @@
+{
+ "id": "com.custom.presslight",
+ "name": "PressLight",
+ "version": "1.0.0",
+ "author": "Made with Claude",
+ "description": "While the flashlight is on, how hard you push Camera Control sets how bright it is.",
+ "section": "Buttons",
+ "prefs": [
+  { "key": "full", "title": "Push this hard for full brightness (%)", "kind": "slider", "min": 20, "max": 100, "step": 5, "default": 80 },
+  { "key": "least", "title": "Dimmest level (%)", "kind": "slider", "min": 2, "max": 50, "step": 2, "default": 6 },
+  { "key": "follow", "title": "Follow the push live (dims again as you let go)", "kind": "switch", "default": false },
+  { "kind": "note", "title": "Normally the light stays at the hardest point of each push, so a soft push makes it dim and a firm one makes it bright. A full click still does whatever Camera Control normally does." }
+ ]
+}
