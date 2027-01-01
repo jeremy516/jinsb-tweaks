@@ -581,7 +581,8 @@ function cornered(g) {
       return;
     }
     ghost.setHidden_(true);
-    if (state === 3 && !back) windowed(frontApp, frame); else shown();
+    const t = g.translationInView_(win);          // a touch that hardly moved is no drag
+    if (state === 3 && !back && Math.abs(t[0]) + Math.abs(t[1]) >= 60) windowed(frontApp, frame); else shown();
     return;
   }
   if (state === 3 && !wholeEdge() && !!pref("tapHandle")) windowed(frontApp, defaultFrame());      // a tap, if the setting allows it
