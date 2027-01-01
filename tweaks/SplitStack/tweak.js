@@ -23,6 +23,7 @@ function items(x) {
 
 let enabled = true, win = null, ghost = null, cornerWindow = null, corner = null;
 let locked = false, landscape = false, move = null;
+let keyTop = null;                              // the top edge of the keyboard while it is on screen
 let frontApp = null;                            // the app that has the whole screen; null on the Home Screen
 const wins = [];                                // the app windows, the one in front last:
                                                 // { bid, scene, handle, manager, vc, view, inner, hold, size, was, released, frame, box, strip, grip }
@@ -180,6 +181,62 @@ function keyboard(p) {
   });
 }
 
+// A window the keyboard would cover moves up above it, and back when the keyboard goes. The keyboard arbiter runs in
+// SpringBoard and is told about the keyboard of every app; the app switcher gets its frame as well.
+function animate(seconds, change) {             // (the block-based animations cannot be used from a script)
+  const View = cls("UIView");
+  View.beginAnimations_context_(null, null);
+  try { View.setAnimationDuration_(seconds); View.setAnimationBeginsFromCurrentState_(true); change(); } finally { View.commitAnimations(); }
+}
+let toldKeys = false;
+function relift(bid) {
+  const top = headroom();
+  let target = null;
+  if (keyTop !== null) {
+    target = bid ? wins.find(p => p.bid === bid || isFor(bid, p.bid)) || null : null;
+    if (!target) for (const p of wins) if (p.frame[1] + p.frame[3] > keyTop + 20 && (!target || p.frame[1] + p.frame[3] >= target.frame[1] + target.frame[3])) target = p;
+  }
+  for (const p of wins) {
+    const want = p === target ? Math.max(0, Math.min(p.frame[1] + p.frame[3] - keyTop, p.frame[1] - top)) : 0;
+    if (want === (p.lift || 0) || (move && move.p === p)) continue;
+    p.lift = want;
+    if (want) raise(p);
+    animate(0.25, () => p.box.setFrame_(lifted(p)));
+  }
+}
+function keyboardAt(source, up, frame, bid) {
+  const [sw, sh] = screen(), f = frame || [0, 0, 0, 0];
+  if (!toldKeys) { toldKeys = true; log("SplitStack: keyboard heard from the " + source + (bid ? ", of " + bid : "")); }
+  const top = up && f[2] >= sw - 1 && f[1] > 100 && f[1] < sh - 100 ? f[1] : null;
+  if (top === keyTop && !bid) return;
+  keyTop = top;
+  relift(bid);
+}
+hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange:shouldConsiderSnapshottingKeyboard:isLocalEvent:", (self, orig, info) => {
+  const handled = orig();
+  if (wins.length && info) safe("keyboard", () => {
+    const from = has(info, "sourceBundleIdentifier") ? quiet(() => info.sourceBundleIdentifier()) : has(info, "sourceSceneIdentityString") ? quiet(() => info.sourceSceneIdentityString()) : null;
+    keyboardAt("arbiter", !!info.keyboardOnScreen() && !info.isFloating(), info.keyboardPosition(), from ? String(from) : null);
+  });
+  return handled;
+});
+hook("SBFluidSwitcherViewController", "_handleKeyboardFrameWillChange:", (self, orig, note) => {
+  orig();
+  if (wins.length || keyTop !== null) safe("keyboard", () => {
+    const value = note.valueForKeyPath_("userInfo.UIKeyboardFrameEndUserInfoKey"), frame = !value || Array.isArray(value) ? value : value.CGRectValue();
+    const sh = screen()[1];
+    if (frame) keyboardAt("switcher", frame[1] < sh - 100 && frame[1] + frame[3] >= sh - 1, frame, null);
+  });
+});
+// The button on a window's title strip: the app loses the keyboard for a moment, which puts it away.
+function keysDown(p) {
+  if (!p) return;
+  log("SplitStack: keyboard away for " + p.bid);
+  listed(p, false);
+  after(0.6, () => { if (wins.includes(p)) safe("keyboard", () => listed(p, true)); });
+  if (p.lift) { p.lift = 0; animate(0.25, () => p.box.setFrame_(lifted(p))); }
+}
+
 // ---- keeping the app's process awake ----
 function hold(bid) {
   return safe("hold", () => {
@@ -200,6 +257,7 @@ const Strip = newClass("ClaudeSplitStackStrip", "UIView", {
   "ss_close:": ["v24@0:8@16", self => safe("close", () => closeWindow(owner(self)))],
   "ss_full:": ["v24@0:8@16", self => safe("full screen", () => fullScreen(owner(self)))],
   "ss_corner:": ["v24@0:8@16", (self, orig, g) => safe("corner", () => cornered(g))],
+  "ss_keys:": ["v24@0:8@16", self => safe("keyboard", () => keysDown(owner(self)))],
 });
 // Touches beside the windows go on to what is below. SpringBoard has a window for that; without it, one of our own.
 function overlay(ws) {
@@ -207,7 +265,7 @@ function overlay(ws) {
   if (Pass && quiet(() => Pass.instancesRespondToSelector_("initWithWindowScene:role:debugName:")))
     return Pass.alloc().initWithWindowScene_role_debugName_(ws, null, "SplitStack");
   const Own = newClass("ClaudeSplitStackWindow", "UIWindow", {
-    "pointInside:withEvent:": ["B40@0:8{CGPoint=dd}16@32", (self, orig, at) => !!ghost && !ghost.isHidden() || wins.some(p => inside(p.frame, at))],
+    "pointInside:withEvent:": ["B40@0:8{CGPoint=dd}16@32", (self, orig, at) => !!ghost && !ghost.isHidden() || wins.some(p => inside(lifted(p), at))],
   });
   return Own.alloc().initWithWindowScene_(ws);
 }
@@ -258,6 +316,12 @@ function frameWindow(p) {                       // the box around the app: title
   p.strip.addSubview_(pill);
   dot(p, UIColor.colorWithRed_green_blue_alpha_(1, 0.37, 0.34, 1), 4, "ss_close:");
   dot(p, UIColor.colorWithRed_green_blue_alpha_(0.16, 0.78, 0.25, 1), 42, "ss_full:");
+  const keys = cls("UIButton").buttonWithType_(1);               // puts the keyboard away
+  keys.setFrame_([w - 50, 0, 46, TITLE]); keys.setAutoresizingMask_(1); keys.setTintColor_(UIColor.colorWithWhite_alpha_(1, 0.85));
+  const picture = quiet(() => cls("UIImage").systemImageNamed_("keyboard.chevron.compact.down"));
+  if (picture) keys.setImage_forState_(picture, 0); else keys.setTitle_forState_("⌨︎", 0);
+  keys.addTarget_action_forControlEvents_(p.strip, "ss_keys:", 64);
+  p.strip.addSubview_(keys);
   p.strip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_move:"));
   p.grip = cls("UIView").alloc().initWithFrame_([w - GRIP, h - GRIP, GRIP, GRIP]);
   p.grip.setAutoresizingMask_(1 | 8); p.grip.setBackgroundColor_(UIColor.clearColor());
@@ -271,10 +335,11 @@ function fit(frame) {                           // not smaller than it can be us
   const w = Math.round(Math.min(sw, Math.max(200, frame[2]))), h = Math.round(Math.min(sh - top, Math.max(220, frame[3])));
   return [Math.round(Math.min(sw - 80, Math.max(80 - w, frame[0]))), Math.round(Math.min(sh - TITLE - 40, Math.max(top, frame[1]))), w, h];
 }
+const lifted = p => [p.frame[0], p.frame[1] - (p.lift || 0), p.frame[2], p.frame[3]];     // where it is while the keyboard is up
 function place(p) {                             // the window at p.frame, and the app as large as its part of it
   const [x, y, w, h] = p.frame;
   p.size = [w, h - TITLE];
-  p.box.setFrame_(p.frame);
+  p.box.setFrame_(lifted(p));
   if (p.view) {
     p.view.setTransform_([1, 0, 0, 1, 0, 0]);
     if (p.vc && has(p.vc, "setContentReferenceSize:withContentOrientation:andContainerOrientation:"))
@@ -299,7 +364,7 @@ function shown() {
 function moved(p, g) {
   if (!p) return;
   const state = Number(g.state());              // 1 began, 2 changed, 3 ended, 4 cancelled
-  if (state === 1) { raise(p); move = { p, from: p.frame.slice() }; return; }
+  if (state === 1) { raise(p); p.frame = lifted(p); p.lift = 0; move = { p, from: p.frame.slice() }; return; }
   if (!move || move.p !== p) return;
   const t = g.translationInView_(win), f = move.from;
   if (state === 2) { p.box.setFrame_([f[0] + t[0], f[1] + t[1], f[2], f[3]]); return; }
@@ -316,7 +381,7 @@ function moved(p, g) {
 function resized(p, g) {
   if (!p) return;
   const state = Number(g.state());
-  if (state === 1) { raise(p); move = { p, from: p.frame.slice() }; return; }
+  if (state === 1) { raise(p); p.frame = lifted(p); p.lift = 0; move = { p, from: p.frame.slice() }; return; }
   if (!move || move.p !== p) return;
   const t = g.translationInView_(win), f = move.from;
   const now = fit([f[0], f[1], f[2] + t[0], f[3] + t[1]]);
