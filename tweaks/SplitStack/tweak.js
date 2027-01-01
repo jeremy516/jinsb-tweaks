@@ -301,11 +301,11 @@ function solid(view) {                          // iOS takes a view for a hole w
   if (has(layer, "setHitTestsAsOpaque:")) quiet(() => layer.setHitTestsAsOpaque_(true));
   if (has(layer, "setAllowsHitTesting:")) quiet(() => layer.setAllowsHitTesting_(true));
 }
-// Hidden, there is nothing to aim at: then the whole edge of the screen is the handle.
-const EDGE = 18;
+// Hidden, the handle is where it was, or the whole edge of the screen, as the setting says.
+const EDGE = 18, wholeEdge = () => dotsHidden() && pref("hiddenArea") === "The whole edge";
 function cornerFrame() {
   const [sw, sh] = screen(), top = headroom() + 60;
-  if (dotsHidden()) return [onLeft() ? 0 : sw - EDGE, top, EDGE, sh - top - HOME - 50];
+  if (wholeEdge()) return [onLeft() ? 0 : sw - EDGE, top, EDGE, sh - top - HOME - 50];
   const up = Number(pref("handleY")), [cw, ch] = cornerSize();
   return [onLeft() ? 0 : sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch];
 }
@@ -575,7 +575,8 @@ function cornered(g) {
     const at = g.locationInView_(win), frame = fit(onLeft() ? [at[0], top, sw - at[0], at[1] - top] : [0, top, at[0], at[1] - top]);
     frame[0] = onLeft() ? sw - frame[2] : 0; frame[1] = top;
     // Back at the edge it came from, the drag is called off: the outline turns red there, and letting go does nothing.
-    const back = onLeft() ? at[0] < 70 : at[0] > sw - 70;
+    const zone = Number(pref("cancelZone")), near = zone >= 10 && zone <= 120 ? zone : 30;
+    const back = onLeft() ? at[0] < near : at[0] > sw - near;
     if (state === 1 || state === 2) {
       ghost.setFrame_(frame);
       if (back !== ghostBack) { ghostBack = back; ghost.setBackgroundColor_(back ? UIColor.colorWithRed_green_blue_alpha_(1, 0.25, 0.2, 0.3) : UIColor.colorWithWhite_alpha_(1, 0.3)); }
@@ -586,7 +587,7 @@ function cornered(g) {
     if (state === 3 && !back) windowed(frontApp, frame); else shown();
     return;
   }
-  if (state === 3 && !dotsHidden()) windowed(frontApp, defaultFrame());          // a tap (hidden, a tap on the edge is meant for the app)
+  if (state === 3 && !wholeEdge()) windowed(frontApp, defaultFrame());           // a tap (one on the whole edge is meant for the app)
 }
 function showCorner() {
   const want = enabled && !locked && !landscape && !!frontApp && !wanted.size && pref("corner") !== false;
