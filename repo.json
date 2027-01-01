@@ -83,6 +83,88 @@
    "script": "// DoubleCam: Camera Control with separate actions for one click and two clicks.\n// Original script. Class and selector names were learned from CameraClick (elixss,\n// John Herry), CameraTorch (elixss, martinn000) and Camera Remap (xandergreer).\nconst HOLD = 1000;          // iOS never reaches this many clicks, so it waits for us\nconst COUNT = \"clickCountToActivateApp\";\nconst LEFT = \"remainingClicksDownToActivateApp\";\n\nconst app = cls(\"UIApplication\").sharedApplication();\nlet enabled = true, saved = null, clicks = 0, turn = 0;\nlet ignore = false, launching = false;\n\nfunction button() {\n  return app.respondsToSelector_(\"captureHardwareButton\")\n    ? app.valueForKey_(\"captureHardwareButton\") : null;\n}\nfunction coordinator() {\n  return app.respondsToSelector_(\"appIntentsCoordinator\") ? app.appIntentsCoordinator() : null;\n}\n\n// Stop iOS opening the camera itself. Re-checked on each press, in case Settings changed it.\nfunction arm(b) {\n  const now = Number(b.valueForKey_(COUNT));\n  if (now === HOLD) {       // still held from an earlier load of this script\n    if (saved === null) saved = 1;\n    return true;\n  }\n  if (!(now >= 1)) return false;\n  saved = now;\n  b.setValue_forKey_(HOLD, COUNT);\n  return true;\n}\nfunction disarm() {\n  turn++; clicks = 0; ignore = false; launching = false;\n  const b = button();\n  if (b && saved !== null) b.setValue_forKey_(saved, COUNT);\n  saved = null;\n}\n\nfunction openApp(id) {\n  if (!id) return log(\"DoubleCam: no app ID set\");\n  if (app.respondsToSelector_(\"launchApplicationWithIdentifier:suspended:\"))\n    return app.launchApplicationWithIdentifier_suspended_(id, false);\n  cls(\"LSApplicationWorkspace\").defaultWorkspace().openApplicationWithBundleID_(id);\n}\nfunction openCamera() {\n  const b = button();\n  let id = null;\n  try { id = b.valueForKeyPath_(\"configurationCoordinator.associatedAppBundleIdentifier\"); } catch (e) {}\n  id = id || \"com.apple.camera\";\n  if (b && b.respondsToSelector_(\"simulateClickActivationLaunchForBundleIdentifier:completion:\")) {\n    launching = true;       // a simulated click must not count as a real one\n    after(0.3, () => { launching = false; });\n    b.simulateClickActivationLaunchForBundleIdentifier_completion_(id, null);\n  } else openApp(id);\n}\n\nfunction simple(selector, method, what) {\n  if (app.respondsToSelector_(selector)) app[method]();\n  else log(\"DoubleCam: \" + what + \" not available\");\n}\n\n// n is 1 for a single click, 2 for a double click\nconst actions = {\n  \"Open Camera\": () => openCamera(),\n  \"Screenshot\": () => simple(\"takeScreenshot\", \"takeScreenshot\", \"screenshot\"),\n  \"Lock\": () => simple(\"_simulateLockButtonPress\", \"_simulateLockButtonPress\", \"lock\"),\n  \"Nothing\": () => {},\n  \"Flashlight\": () => {\n    const c = coordinator();\n    const m = c && c.valueForKey_(\"flashlightActivityManager\");\n    if (m && m.respondsToSelector_(\"flashlightActivityElementRequestsTogglingFlashlight:\"))\n      m.flashlightActivityElementRequestsTogglingFlashlight_(null);\n    else log(\"DoubleCam: flashlight not available\");\n  },\n  \"Mute ring\": () => {\n    const c = coordinator();\n    const r = c && c.valueForKey_(\"ringerControl\");\n    if (r && r.respondsToSelector_(\"setRingerMuted:withFeedback:reason:clientType:\"))\n      r.setRingerMuted_withFeedback_reason_clientType_(!r.valueForKey_(\"ringerMuted\"), true, \"DoubleCam\", 0);\n    else log(\"DoubleCam: silent mode not available\");\n  },\n  \"Launch an app\": n => openApp(String(pref(\"app\" + n) || \"\").trim()),\n  \"Run a Shortcut\": n => {\n    const name = String(pref(\"shortcut\" + n) || \"\").trim();\n    if (!name) return log(\"DoubleCam: no shortcut name set\");\n    const url = cls(\"NSURL\").URLWithString_(\"shortcuts://run-shortcut?name=\" + encodeURIComponent(name));\n    if (app.respondsToSelector_(\"openURL:options:completionHandler:\"))\n      return app.openURL_options_completionHandler_(url, {}, null);\n    const w = cls(\"LSApplicationWorkspace\").defaultWorkspace();\n    if (w.respondsToSelector_(\"openURL:\")) w.openURL_(url);\n    else log(\"DoubleCam: cannot open shortcuts\");\n  }\n};\n\nfunction safely(what, fn) {\n  try { fn(); } catch (e) { log(\"DoubleCam: \" + what + \" failed: \" + e); }\n}\n\nfunction run(n) {\n  const act = actions[pref(n === 1 ? \"single\" : \"double\")] || actions[n === 1 ? \"Open Camera\" : \"Flashlight\"];\n  safely(n === 1 ? \"single click\" : \"double click\", () => act(n));\n}\n\nfunction pressed(b) {\n  // iOS did not count this press (for example, it was the shutter in Camera): leave it alone\n  if (Number(b.valueForKey_(LEFT)) === Number(b.valueForKey_(COUNT))) return;\n  if (ignore) return;\n  clicks++;\n  const mine = ++turn, wait = Number(pref(\"wait\")) || 0.35;\n  if (clicks >= 2) {\n    clicks = 0;\n    ignore = true;          // a stray third click should not open the camera\n    after(wait, () => { ignore = false; });\n    run(2);\n  } else {\n    after(wait, () => {\n      if (mine !== turn || !enabled) return;\n      clicks = 0;\n      run(1);\n    });\n  }\n}\n\nconst first = button();\nif (!first || !cls(\"SBCaptureHardwareButton\")) {\n  log(\"DoubleCam: this iPhone has no Camera Control\");\n} else {\n  safely(\"setup\", () => arm(first));\n  hook(\"SBCaptureHardwareButton\", \"_handleButtonDownAtTimestamp:isAccessibilityEvent:\", (self, orig) => {\n    let ready = false;\n    safely(\"arm\", () => { ready = enabled && arm(self); });\n    orig();\n    if (ready && !launching) safely(\"press\", () => pressed(self));\n  });\n  onSwitch(on => {\n    enabled = !!on;\n    safely(\"switch\", () => { if (enabled) arm(button()); else disarm(); });\n  });\n  log(\"DoubleCam: ready\");\n}\n"
   },
   {
+   "id": "com.custom.islandpal",
+   "name": "IslandPal",
+   "version": "1.0.0",
+   "author": "Made with Claude",
+   "description": "A little pet that lives in your Dynamic Island, or on the Home bar. It walks about, sits, hops and naps, in every app. Tap it to pet it.",
+   "section": "Fun",
+   "prefs": [
+    {
+     "key": "pet",
+     "title": "Pet",
+     "kind": "choice",
+     "options": [
+      "Cat",
+      "Dog",
+      "Rabbit",
+      "Duck",
+      "Turtle",
+      "Hedgehog",
+      "Pig",
+      "Dinosaur",
+      "Penguin",
+      "Chick"
+     ],
+     "default": "Cat"
+    },
+    {
+     "key": "custom",
+     "title": "Or your own emoji",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "count",
+     "title": "How many",
+     "kind": "slider",
+     "min": 1,
+     "max": 3,
+     "step": 1,
+     "default": 1
+    },
+    {
+     "key": "place",
+     "title": "Where it lives",
+     "kind": "choice",
+     "options": [
+      "On the island",
+      "On the Home bar"
+     ],
+     "default": "On the island"
+    },
+    {
+     "key": "size",
+     "title": "Size",
+     "kind": "slider",
+     "min": 10,
+     "max": 44,
+     "step": 1,
+     "default": 18
+    },
+    {
+     "key": "lift",
+     "title": "Move it up or down",
+     "kind": "slider",
+     "min": -30,
+     "max": 30,
+     "step": 1,
+     "default": 0
+    },
+    {
+     "key": "lock",
+     "title": "Show on the Lock Screen",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "kind": "note",
+     "title": "On the island it walks along the island's lower edge. It sleeps more at night. Tap it and it hops with a heart. If it sits too high or too low, use \"Move it up or down\". Portrait only."
+    }
+   ],
+   "script": "// IslandPal: a little pet on the Dynamic Island or on the Home bar. It walks about, sits, hops and naps, over every\n// app, and likes to be tapped. Original script; the pet is an emoji, so there are no pictures to load.\nconst PETS = { Cat: \"🐈\", Dog: \"🐕\", Rabbit: \"🐇\", Duck: \"🦆\", Turtle: \"🐢\", Hedgehog: \"🦔\", Pig: \"🐖\", Dinosaur: \"🦕\", Penguin: \"🐧\", Chick: \"🐥\" };\nconst app = cls(\"UIApplication\").sharedApplication(), UIColor = cls(\"UIColor\"), UIFont = cls(\"UIFont\");\nconst quiet = fn => { try { return fn(); } catch (e) { return null; } };\nconst safe = (what, fn) => { try { return fn(); } catch (e) { log(\"IslandPal: \" + what + \" failed: \" + e); return null; } };\nconst has = (o, sel) => !!quiet(() => o && o.respondsToSelector_(sel));\nconst same = (a, b) => !!a && !!b && !!quiet(() => a.isEqual_(b));\nconst rand = (low, high) => low + Math.random() * (high - low);\nconst number = (key, low, high, other) => { const v = pref(key), n = Number(v); return v !== null && v !== \"\" && n >= low && n <= high ? n : other; };\n\nlet enabled = true, locked = false, landscape = false;\nconst pets = [];                                // { win, holder, body, bubble, x, until, state }\n\nfunction windowScene() {\n  const m = has(app, \"windowSceneManager\") ? quiet(() => app.windowSceneManager()) : null;\n  for (const sel of [\"activeDisplayWindowScene\", \"embeddedDisplayWindowScene\"]) {\n    const s = m && has(m, sel) ? quiet(() => m[sel]()) : null;\n    if (s) return s;\n  }\n  for (const s of quiet(() => app.connectedScenes().allObjects()) || []) if (quiet(() => s.isKindOfClass_(cls(\"UIWindowScene\")))) return s;\n  return null;\n}\nfunction screen() { const b = cls(\"UIScreen\").mainScreen().bounds(); return [b[2], b[3]]; }\nconst onIsland = () => pref(\"place\") !== \"On the Home bar\";\nconst size = () => number(\"size\", 10, 44, 18);\n// Where it stands: inside the island, on its lower edge (the island is 118 points wide and reaches from 11 to 48 from\n// the top; above it there is no room for a pet), or on the Home bar at the bottom.\nfunction ground() {\n  const [sw, sh] = screen(), s = size(), lift = number(\"lift\", -30, 30, 0);\n  if (onIsland()) return { y: 44 - lift, from: sw / 2 - 53, to: sw / 2 + 53 - s, speed: 14 };\n  return { y: sh - 7 - lift, from: 10, to: sw - s - 10, speed: 28 };\n}\nconst box = () => { const s = size(); return [Math.round(s * 1.9) + 4, s + 6]; };\nconst frameAt = x => { const g = ground(), [w, h] = box(); return [Math.round(x), g.y - h, w, h]; };\n\n// A tap needs an object to tell: a view of a class of this tweak's own. (Where jinsb runs the script itself there is none, and the pet is only to look at.)\nconst Holder = typeof newClass === \"function\" ? safe(\"class\", () => newClass(\"ClaudeIslandPalHolder\", \"UIView\", {\n  \"ip_tap:\": [\"v24@0:8@16\", self => safe(\"pet\", () => petted(pets.find(p => same(p.holder, self))))],\n})) : null;\n\nfunction animate(seconds, curve, change) {      // (the block-based animations cannot be used from a script)\n  const View = cls(\"UIView\");\n  View.beginAnimations_context_(null, null);\n  try { View.setAnimationDuration_(seconds); View.setAnimationCurve_(curve); View.setAnimationBeginsFromCurrentState_(true); change(); } finally { View.commitAnimations(); }\n}\nfunction hop(p, height, seconds, times, key) {\n  const a = cls(\"CABasicAnimation\").animationWithKeyPath_(\"transform.translation.y\");\n  a.setFromValue_(0); a.setToValue_(-height); a.setDuration_(seconds); a.setAutoreverses_(true); a.setRepeatCount_(times);\n  p.body.layer().addAnimation_forKey_(a, key);\n}\nfunction say(p, what) { p.bubble.setText_(what || \"\"); p.bubble.setHidden_(!what); }\n\nfunction make() {\n  const ws = windowScene();\n  if (!ws) { log(\"IslandPal: no window scene\"); return null; }\n  const s = size(), [w, h] = box(), g = ground();\n  const p = { x: rand(g.from, g.to), until: 0, state: \"idle\" };\n  p.win = cls(\"UIWindow\").alloc().initWithWindowScene_(ws);\n  p.win.setWindowLevel_(100000000); p.win.setBackgroundColor_(UIColor.clearColor());\n  p.win.setFrame_(frameAt(p.x));\n  p.holder = (Holder || cls(\"UIView\")).alloc().initWithFrame_([0, 0, w, h]);\n  p.holder.setBackgroundColor_(UIColor.clearColor());\n  const custom = String(pref(\"custom\") || \"\").trim();\n  p.body = cls(\"UILabel\").alloc().initWithFrame_([0, h - s - 4, s + 4, s + 4]);\n  p.body.setText_(custom || PETS[pref(\"pet\")] || PETS.Cat); p.body.setFont_(UIFont.systemFontOfSize_(s)); p.body.setTextAlignment_(1);\n  p.bubble = cls(\"UILabel\").alloc().initWithFrame_([s + 2, 0, Math.round(s * 0.9), Math.round(s * 0.8)]);\n  p.bubble.setFont_(UIFont.systemFontOfSize_(Math.max(7, Math.round(s * 0.55)))); p.bubble.setTextAlignment_(1); p.bubble.setHidden_(true);\n  p.holder.addSubview_(p.body); p.holder.addSubview_(p.bubble);\n  if (Holder) p.holder.addGestureRecognizer_(cls(\"UITapGestureRecognizer\").alloc().initWithTarget_action_(p.holder, \"ip_tap:\"));\n  p.win.addSubview_(p.holder);\n  return p;\n}\nfunction face(p, right) { p.body.setTransform_([right ? -1 : 1, 0, 0, 1, 0, 0]); }    // (the animals of the emoji look to the left)\n\nfunction next(p) {\n  const now = Date.now(), g = ground(), s = size(), hour = new Date().getHours(), night = hour >= 22 || hour < 7;\n  p.body.layer().removeAnimationForKey_(\"walk\");\n  say(p, \"\");\n  const r = Math.random(), sleepy = night ? 0.45 : 0.12;\n  if (r < sleepy) {                             // a nap\n    p.state = \"sleep\"; say(p, \"💤\"); p.until = now + rand(6000, night ? 20000 : 11000);\n  } else if (r < sleepy + 0.16) {               // two hops on the spot\n    p.state = \"hop\"; hop(p, s * 0.45, 0.2, 2, \"hop\"); p.until = now + 1300;\n  } else if (r < sleepy + 0.38) {               // sitting and looking about\n    p.state = \"idle\"; if (Math.random() < 0.5) face(p, Math.random() < 0.5); p.until = now + rand(1500, 4500);\n  } else {                                      // a walk\n    const to = rand(g.from, g.to), far = Math.abs(to - p.x);\n    if (far < 6) { p.state = \"idle\"; p.until = now + 1200; return; }\n    const seconds = far / g.speed;\n    p.state = \"walk\"; face(p, to > p.x);\n    hop(p, Math.max(1, s * 0.08), 0.16, 100000, \"walk\");\n    animate(seconds, 3, () => p.win.setFrame_(frameAt(to)));       // 3 = at one speed\n    p.x = to; p.until = now + seconds * 1000 + rand(300, 1200);\n  }\n}\nfunction petted(p) {\n  if (!p) return;\n  p.body.layer().removeAnimationForKey_(\"walk\");\n  say(p, \"❤️\"); hop(p, size() * 0.6, 0.18, 2, \"hop\");\n  p.state = \"loved\"; p.until = Date.now() + 1600;\n}\n\nfunction visible() { return enabled && !landscape && (!locked || pref(\"lock\") !== false); }\nfunction show() { const on = visible(); for (const p of pets) if (quiet(() => p.win.isHidden()) !== !on) p.win.setHidden_(!on); }\nfunction rebuild() {\n  for (const p of pets.splice(0)) quiet(() => p.win.setHidden_(true));\n  if (!enabled) return;\n  for (let i = 0, n = number(\"count\", 1, 3, 1); i < n; i++) { const p = safe(\"pet\", make); if (p) pets.push(p); }\n  show();\n}\n\nhook(\"SBLockStateAggregator\", \"_updateLockState\", (self, orig) => { orig(); locked = Number(quiet(() => self.lockState())) !== 0; safe(\"show\", show); });\nhook(\"SBWallpaperController\", \"activeInterfaceOrientationDidChangeToOrientation:willAnimateWithDuration:fromOrientation:\", (self, orig, to) => {\n  orig(); landscape = Number(to) >= 3; safe(\"show\", show);\n});\nlocked = !!quiet(() => cls(\"SBLockScreenManager\").sharedInstance().isUILocked());\nevery(0.5, () => {\n  if (!visible()) return;\n  const now = Date.now();\n  for (const p of pets) if (now >= p.until) safe(\"move\", () => next(p));\n});\nevery(6, () => safe(\"show\", () => {              // after a lock a window can be hidden, or its scene gone\n  for (const p of pets) {\n    const s = quiet(() => p.win.windowScene());\n    if (!s || quiet(() => s.activationState()) === -1) { const now = windowScene(); if (now) quiet(() => p.win.setWindowScene_(now)); }\n  }\n  show();\n}));\nonPrefs(() => safe(\"settings\", rebuild));\nonSwitch(on => { enabled = !!on; safe(\"switch\", rebuild); });\nafter(1, () => safe(\"start\", rebuild));\nlog(\"IslandPal: ready\" + (Holder ? \"\" : \" (taps off: needs \\\"Stay without jinsb\\\")\"));\n"
+  },
+  {
    "id": "com.custom.splitstack",
    "name": "SplitStack",
    "version": "0.4.5",

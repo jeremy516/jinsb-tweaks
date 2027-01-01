@@ -1,0 +1,81 @@
+{
+ "id": "com.custom.islandpal",
+ "name": "IslandPal",
+ "version": "1.0.0",
+ "author": "Made with Claude",
+ "description": "A little pet that lives in your Dynamic Island, or on the Home bar. It walks about, sits, hops and naps, in every app. Tap it to pet it.",
+ "section": "Fun",
+ "prefs": [
+  {
+   "key": "pet",
+   "title": "Pet",
+   "kind": "choice",
+   "options": [
+    "Cat",
+    "Dog",
+    "Rabbit",
+    "Duck",
+    "Turtle",
+    "Hedgehog",
+    "Pig",
+    "Dinosaur",
+    "Penguin",
+    "Chick"
+   ],
+   "default": "Cat"
+  },
+  {
+   "key": "custom",
+   "title": "Or your own emoji",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "count",
+   "title": "How many",
+   "kind": "slider",
+   "min": 1,
+   "max": 3,
+   "step": 1,
+   "default": 1
+  },
+  {
+   "key": "place",
+   "title": "Where it lives",
+   "kind": "choice",
+   "options": [
+    "On the island",
+    "On the Home bar"
+   ],
+   "default": "On the island"
+  },
+  {
+   "key": "size",
+   "title": "Size",
+   "kind": "slider",
+   "min": 10,
+   "max": 44,
+   "step": 1,
+   "default": 18
+  },
+  {
+   "key": "lift",
+   "title": "Move it up or down",
+   "kind": "slider",
+   "min": -30,
+   "max": 30,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "lock",
+   "title": "Show on the Lock Screen",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "On the island it walks along the island's lower edge. It sleeps more at night. Tap it and it hops with a heart. If it sits too high or too low, use \"Move it up or down\". Portrait only."
+  }
+ ]
+}
