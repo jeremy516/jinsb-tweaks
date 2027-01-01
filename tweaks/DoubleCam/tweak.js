@@ -149,11 +149,11 @@ try { (() => {
 
   const Light = cls("SBUIFlashlightController");
   const light = () => Light && quiet(() => Light.sharedInstance());
-  let peak = 0, sent = -1, pressing = false, now = null, told = 0, scan = null, lit = false;
+  let peak = 0, sent = -1, pressing = false, now = null, armed = false, told = 0, scan = null, lit = false;
 
   const isOn = () => { const l = light(); return !!l && Number(quiet(() => l.level())) > 0; };
   function forceOf(buttons) {                     // the hardest force among the buttons of this event, 0...1 or more
-    let most = null, about = "", slide = 0;
+    let most = null, about = "", slide = 0, staged = false;
     const list = quiet(() => buttons.allObjects()) || [];
     for (const b of list) {
       let f = quiet(() => b._normalizedForce());
@@ -163,9 +163,10 @@ try { (() => {
       if (most === null || f > most) most = f;
       const d = quiet(() => b._positionDelta()), at = quiet(() => b._position());
       if (d && d.length >= 2) { const x = Number(d[0]) || 0, y = Number(d[1]) || 0; slide += Math.abs(y) >= Math.abs(x) ? y : x; }
-      if (told < 30) about = "at " + (at ? Array.from(at).map(v => Number(v).toFixed(3)).join(",") : at) + " moved " + (d ? Array.from(d).map(v => Number(v).toFixed(3)).join(",") : d) + " stage " + quiet(() => b._stage()) + " phase " + quiet(() => b._phase()) + " touching " + quiet(() => b._touching());
+      if (Number(quiet(() => b._stage())) >= 1) staged = true;
+    if (told < 30) about = "at " + (at ? Array.from(at).map(v => Number(v).toFixed(3)).join(",") : at) + " moved " + (d ? Array.from(d).map(v => Number(v).toFixed(3)).join(",") : d) + " stage " + quiet(() => b._stage()) + " phase " + quiet(() => b._phase()) + " touching " + quiet(() => b._touching());
     }
-    return { force: most, about, count: list.length, slide };
+    return { force: most, about, count: list.length, slide, staged };
   }
   const least = () => number("lightLeast", 2, 50, 6) / 100;
   const pushed = force => least() + (1 - least()) * Math.min(1, force / (number("lightFull", 20, 100, 80) / 100));
@@ -181,11 +182,14 @@ try { (() => {
     if (!enabled || pref("brightness") === false || pref("brightness") === 0) return;
     const got = forceOf(buttons);
     if (told < 30) { told++; log("DoubleCam light: " + kind + ", " + got.count + " button(s), force " + got.force + " " + got.about + (isOn() ? "" : " (flashlight off)")); }
-    if (kind === "began") { peak = 0; sent = -1; pressing = true; now = null; }
+    if (kind === "began") { peak = 0; sent = -1; pressing = true; now = null; armed = false; }
     if (got.force === null || !isOn()) { if (kind === "ended") pressing = false; return; }
     if (kind === "ended") { pressing = false; if (peak > 0) log("DoubleCam light: hardest push " + peak.toFixed(2)); return; }
     const how = pref("lightHow") || "Swipe";
-    if (how !== "Push" && got.slide) {            // a swipe along the button: brighter one way, dimmer the other
+    // Swipes count only once the button has been pressed lightly in this touch (unless that is switched off).
+  if (got.staged || (got.force !== null && got.force >= number("lightPress", 5, 90, 15) / 100)) armed = true;
+  const free = pref("lightNeedsPress") === false || pref("lightNeedsPress") === 0;
+  if (how !== "Push" && got.slide && (armed || free)) {            // a swipe along the button: brighter one way, dimmer the other
       if (now === null) now = Number(quiet(() => light().intensity())) || 0.5;
       now = Math.max(least(), Math.min(1, now + got.slide * (number("lightSpeed", 25, 400, 100) / 100) * (pref("lightReverse") ? -1 : 1)));
       shine(now);

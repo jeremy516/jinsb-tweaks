@@ -1,7 +1,7 @@
 {
  "id": "com.custom.doublecam",
  "name": "DoubleCam",
- "version": "1.2.0",
+ "version": "1.2.1",
  "author": "Made with Claude",
  "description": "Separate actions for one click and two clicks of Camera Control. One click opens the camera unless you change it.",
  "section": "Buttons",
@@ -93,6 +93,21 @@
    "default": "Swipe"
   },
   {
+   "key": "lightNeedsPress",
+   "title": "Swipe only after a light press",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "lightPress",
+   "title": "Light press: how hard (%)",
+   "kind": "slider",
+   "min": 5,
+   "max": 90,
+   "step": 5,
+   "default": 15
+  },
+  {
    "key": "lightSpeed",
    "title": "Swipe speed (%)",
    "kind": "slider",
@@ -127,7 +142,7 @@
   },
   {
    "kind": "note",
-   "title": "Brightness: turn the flashlight on (for example with a double click set to Flashlight), then rest a finger on Camera Control and swipe, like zoom in the Camera."
+   "title": "Brightness: turn the flashlight on (for example with a double click set to Flashlight), press Camera Control lightly, then swipe, like zoom in the Camera."
   }
  ]
 }
