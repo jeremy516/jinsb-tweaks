@@ -1,14 +1,64 @@
 {
  "id": "com.custom.presslight",
  "name": "PressLight",
- "version": "1.0.0",
+ "version": "1.1.0",
  "author": "Made with Claude",
- "description": "While the flashlight is on, how hard you push Camera Control sets how bright it is.",
+ "description": "While the flashlight is on, swipe on Camera Control to make it brighter or dimmer, or set it by how hard you push.",
  "section": "Buttons",
  "prefs": [
-  { "key": "full", "title": "Push this hard for full brightness (%)", "kind": "slider", "min": 20, "max": 100, "step": 5, "default": 80 },
-  { "key": "least", "title": "Dimmest level (%)", "kind": "slider", "min": 2, "max": 50, "step": 2, "default": 6 },
-  { "key": "follow", "title": "Follow the push live (dims again as you let go)", "kind": "switch", "default": false },
-  { "kind": "note", "title": "Normally the light stays at the hardest point of each push, so a soft push makes it dim and a firm one makes it bright. A full click still does whatever Camera Control normally does." }
+  {
+   "key": "how",
+   "title": "Control with",
+   "kind": "choice",
+   "options": [
+    "Swipe",
+    "Push",
+    "Both"
+   ],
+   "default": "Swipe"
+  },
+  {
+   "key": "speed",
+   "title": "Swipe speed (%)",
+   "kind": "slider",
+   "min": 25,
+   "max": 400,
+   "step": 25,
+   "default": 100
+  },
+  {
+   "key": "reverse",
+   "title": "Reverse the swipe direction",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "full",
+   "title": "Push: this hard for full brightness (%)",
+   "kind": "slider",
+   "min": 20,
+   "max": 100,
+   "step": 5,
+   "default": 80
+  },
+  {
+   "key": "follow",
+   "title": "Push: follow live (dims again as you let go)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "least",
+   "title": "Dimmest level (%)",
+   "kind": "slider",
+   "min": 2,
+   "max": 50,
+   "step": 2,
+   "default": 6
+  },
+  {
+   "kind": "note",
+   "title": "Only while the flashlight is on. Swipe along Camera Control like you do for zoom in the Camera. A full click still does whatever Camera Control normally does."
+  }
  ]
 }
