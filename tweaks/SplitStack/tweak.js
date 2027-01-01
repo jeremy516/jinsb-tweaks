@@ -203,6 +203,7 @@ function relift(bid) {
     if (want) raise(p);
     animate(0.25, () => p.box.setFrame_(lifted(p)));
   }
+  covers();
 }
 function keyboardAt(source, up, frame, bid) {
   const [sw, sh] = screen(), f = frame || [0, 0, 0, 0];
@@ -258,6 +259,7 @@ const Strip = newClass("ClaudeSplitStackStrip", "UIView", {
   "ss_full:": ["v24@0:8@16", self => safe("full screen", () => fullScreen(owner(self)))],
   "ss_corner:": ["v24@0:8@16", (self, orig, g) => safe("corner", () => cornered(g))],
   "ss_keys:": ["v24@0:8@16", self => safe("keyboard", () => keysDown(owner(self)))],
+  "ss_front:": ["v24@0:8@16", self => safe("front", () => raise(owner(self)))],
 });
 // Touches beside the windows go on to what is below. SpringBoard has a window for that; without it, one of our own.
 function overlay(ws) {
@@ -356,6 +358,11 @@ function frameWindow(p) {                       // the box around the app: title
   p.grip.setAutoresizingMask_(1 | 8); solid(p.grip);
   slanted(p.grip, () => [GRIP - 20, GRIP - 20]);
   p.grip.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_size:"));
+  // A touch inside an app goes straight to that app, and SpringBoard never hears of it. So a window that lies under
+  // another one gets a cover over its app: a tap on it brings the window to the front, and the cover goes.
+  p.cover = cls("UIView").alloc().initWithFrame_([0, TITLE, w, h - TITLE]);
+  p.cover.setAutoresizingMask_(2 | 16); solid(p.cover); p.cover.setHidden_(true);
+  p.cover.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(p.strip, "ss_front:"));
   p.path = cls("UIViewController").alloc().init();              // for the keyboard: where key events go on from
   p.box.addSubview_(p.strip);
 }
@@ -377,12 +384,21 @@ function place(p) {                             // the window at p.frame, and th
     for (const inner of p.inner) quiet(() => inner.setFrame_([0, 0, w, h - TITLE]));
   }
   push(p);
+  covers();
 }
 function raise(p) {
   const at = wins.indexOf(p);
-  if (at < 0 || at === wins.length - 1) return;
-  wins.splice(at, 1); wins.push(p);
-  win.bringSubviewToFront_(p.box);
+  if (at < 0) return;
+  if (at !== wins.length - 1) { wins.splice(at, 1); wins.push(p); win.bringSubviewToFront_(p.box); }
+  covers();
+}
+const meet = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+function covers() {                             // a cover for each window that another one lies over
+  wins.forEach((p, i) => {
+    if (!p.cover) return;
+    const under = wins.slice(i + 1).some(q => meet(lifted(p), lifted(q)));
+    if (p.covered !== under) { p.covered = under; p.cover.setHidden_(!under); }
+  });
 }
 function shown() {
   if (win) win.setHidden_(locked || (!wins.length && (!ghost || ghost.isHidden())));
@@ -481,6 +497,7 @@ function attach(bid, scene, frame) {
   frameWindow(p);
   p.view.setClipsToBounds_(true);
   p.box.insertSubview_belowSubview_(p.view, p.strip);
+  p.box.addSubview_(p.cover);
   p.box.addSubview_(p.grip);
   win.addSubview_(p.box);
   p.hold = hold(bid);
@@ -519,6 +536,7 @@ function detach(p, background) {
   release(p, background);
   if (p.box) quiet(() => p.box.removeFromSuperview());
   if (p.vc && has(p.vc, "invalidate")) quiet(() => p.vc.invalidate());
+  covers();
   shown();
 }
 function closeWindow(p) { if (p) detach(p, true); }
