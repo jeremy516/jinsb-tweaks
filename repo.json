@@ -1,0 +1,86 @@
+{
+ "name": "My Tweaks",
+ "description": "Personal jinsb source",
+ "packages": [
+  {
+   "id": "com.custom.doublecam",
+   "name": "DoubleCam",
+   "version": "1.1.1",
+   "author": "Made with Claude",
+   "description": "Separate actions for one click and two clicks of Camera Control. One click opens the camera unless you change it.",
+   "section": "Buttons",
+   "prefs": [
+    {
+     "key": "single",
+     "title": "Single click",
+     "kind": "choice",
+     "options": [
+      "Open Camera",
+      "Launch an app",
+      "Run a Shortcut",
+      "Flashlight",
+      "Screenshot",
+      "Lock",
+      "Mute ring",
+      "Nothing"
+     ],
+     "default": "Open Camera"
+    },
+    {
+     "key": "app1",
+     "title": "Single click: app ID",
+     "kind": "text",
+     "default": "com.apple.mobilenotes"
+    },
+    {
+     "key": "shortcut1",
+     "title": "Single click: Shortcut name",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "double",
+     "title": "Double click",
+     "kind": "choice",
+     "options": [
+      "Open Camera",
+      "Launch an app",
+      "Run a Shortcut",
+      "Flashlight",
+      "Screenshot",
+      "Lock",
+      "Mute ring",
+      "Nothing"
+     ],
+     "default": "Flashlight"
+    },
+    {
+     "key": "app2",
+     "title": "Double click: app ID",
+     "kind": "text",
+     "default": "com.apple.mobilenotes"
+    },
+    {
+     "key": "shortcut2",
+     "title": "Double click: Shortcut name",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "wait",
+     "title": "Double click time (seconds)",
+     "kind": "slider",
+     "min": 0.2,
+     "max": 0.6,
+     "step": 0.05,
+     "default": 0.35
+    },
+    {
+     "title": "App IDs are used by Launch an app, names by Run a Shortcut. A single click waits for the time above before it runs.",
+     "kind": "note"
+    }
+   ],
+   "script": "// DoubleCam: Camera Control with separate actions for one click and two clicks.\n// Original script. Class and selector names were learned from CameraClick (elixss,\n// John Herry), CameraTorch (elixss, martinn000) and Camera Remap (xandergreer).\nconst HOLD = 1000;          // iOS never reaches this many clicks, so it waits for us\nconst COUNT = \"clickCountToActivateApp\";\nconst LEFT = \"remainingClicksDownToActivateApp\";\n\nconst app = cls(\"UIApplication\").sharedApplication();\nlet enabled = true, saved = null, clicks = 0, turn = 0;\nlet ignore = false, launching = false;\n\nfunction button() {\n  return app.respondsToSelector_(\"captureHardwareButton\")\n    ? app.valueForKey_(\"captureHardwareButton\") : null;\n}\nfunction coordinator() {\n  return app.respondsToSelector_(\"appIntentsCoordinator\") ? app.appIntentsCoordinator() : null;\n}\n\n// Stop iOS opening the camera itself. Re-checked on each press, in case Settings changed it.\nfunction arm(b) {\n  const now = Number(b.valueForKey_(COUNT));\n  if (now === HOLD) {       // still held from an earlier load of this script\n    if (saved === null) saved = 1;\n    return true;\n  }\n  if (!(now >= 1)) return false;\n  saved = now;\n  b.setValue_forKey_(HOLD, COUNT);\n  return true;\n}\nfunction disarm() {\n  turn++; clicks = 0; ignore = false; launching = false;\n  const b = button();\n  if (b && saved !== null) b.setValue_forKey_(saved, COUNT);\n  saved = null;\n}\n\nfunction openApp(id) {\n  if (!id) return log(\"DoubleCam: no app ID set\");\n  if (app.respondsToSelector_(\"launchApplicationWithIdentifier:suspended:\"))\n    return app.launchApplicationWithIdentifier_suspended_(id, false);\n  cls(\"LSApplicationWorkspace\").defaultWorkspace().openApplicationWithBundleID_(id);\n}\nfunction openCamera() {\n  const b = button();\n  let id = null;\n  try { id = b.valueForKeyPath_(\"configurationCoordinator.associatedAppBundleIdentifier\"); } catch (e) {}\n  id = id || \"com.apple.camera\";\n  if (b && b.respondsToSelector_(\"simulateClickActivationLaunchForBundleIdentifier:completion:\")) {\n    launching = true;       // a simulated click must not count as a real one\n    after(0.3, () => { launching = false; });\n    b.simulateClickActivationLaunchForBundleIdentifier_completion_(id, null);\n  } else openApp(id);\n}\n\nfunction simple(selector, method, what) {\n  if (app.respondsToSelector_(selector)) app[method]();\n  else log(\"DoubleCam: \" + what + \" not available\");\n}\n\n// n is 1 for a single click, 2 for a double click\nconst actions = {\n  \"Open Camera\": () => openCamera(),\n  \"Screenshot\": () => simple(\"takeScreenshot\", \"takeScreenshot\", \"screenshot\"),\n  \"Lock\": () => simple(\"_simulateLockButtonPress\", \"_simulateLockButtonPress\", \"lock\"),\n  \"Nothing\": () => {},\n  \"Flashlight\": () => {\n    const c = coordinator();\n    const m = c && c.valueForKey_(\"flashlightActivityManager\");\n    if (m && m.respondsToSelector_(\"flashlightActivityElementRequestsTogglingFlashlight:\"))\n      m.flashlightActivityElementRequestsTogglingFlashlight_(null);\n    else log(\"DoubleCam: flashlight not available\");\n  },\n  \"Mute ring\": () => {\n    const c = coordinator();\n    const r = c && c.valueForKey_(\"ringerControl\");\n    if (r && r.respondsToSelector_(\"setRingerMuted:withFeedback:reason:clientType:\"))\n      r.setRingerMuted_withFeedback_reason_clientType_(!r.valueForKey_(\"ringerMuted\"), true, \"DoubleCam\", 0);\n    else log(\"DoubleCam: silent mode not available\");\n  },\n  \"Launch an app\": n => openApp(String(pref(\"app\" + n) || \"\").trim()),\n  \"Run a Shortcut\": n => {\n    const name = String(pref(\"shortcut\" + n) || \"\").trim();\n    if (!name) return log(\"DoubleCam: no shortcut name set\");\n    const url = cls(\"NSURL\").URLWithString_(\"shortcuts://run-shortcut?name=\" + encodeURIComponent(name));\n    if (app.respondsToSelector_(\"openURL:options:completionHandler:\"))\n      return app.openURL_options_completionHandler_(url, {}, null);\n    const w = cls(\"LSApplicationWorkspace\").defaultWorkspace();\n    if (w.respondsToSelector_(\"openURL:\")) w.openURL_(url);\n    else log(\"DoubleCam: cannot open shortcuts\");\n  }\n};\n\nfunction safely(what, fn) {\n  try { fn(); } catch (e) { log(\"DoubleCam: \" + what + \" failed: \" + e); }\n}\n\nfunction run(n) {\n  const act = actions[pref(n === 1 ? \"single\" : \"double\")] || actions[n === 1 ? \"Open Camera\" : \"Flashlight\"];\n  safely(n === 1 ? \"single click\" : \"double click\", () => act(n));\n}\n\nfunction pressed(b) {\n  // iOS did not count this press (for example, it was the shutter in Camera): leave it alone\n  if (Number(b.valueForKey_(LEFT)) === Number(b.valueForKey_(COUNT))) return;\n  if (ignore) return;\n  clicks++;\n  const mine = ++turn, wait = Number(pref(\"wait\")) || 0.35;\n  if (clicks >= 2) {\n    clicks = 0;\n    ignore = true;          // a stray third click should not open the camera\n    after(wait, () => { ignore = false; });\n    run(2);\n  } else {\n    after(wait, () => {\n      if (mine !== turn || !enabled) return;\n      clicks = 0;\n      run(1);\n    });\n  }\n}\n\nconst first = button();\nif (!first || !cls(\"SBCaptureHardwareButton\")) {\n  log(\"DoubleCam: this iPhone has no Camera Control\");\n} else {\n  safely(\"setup\", () => arm(first));\n  hook(\"SBCaptureHardwareButton\", \"_handleButtonDownAtTimestamp:isAccessibilityEvent:\", (self, orig) => {\n    let ready = false;\n    safely(\"arm\", () => { ready = enabled && arm(self); });\n    orig();\n    if (ready && !launching) safely(\"press\", () => pressed(self));\n  });\n  onSwitch(on => {\n    enabled = !!on;\n    safely(\"switch\", () => { if (enabled) arm(button()); else disarm(); });\n  });\n  log(\"DoubleCam: ready\");\n}\n"
+  }
+ ]
+}
