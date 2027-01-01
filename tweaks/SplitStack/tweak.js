@@ -7,7 +7,7 @@
 // (c1d3r, Jond_ie).
 if (typeof newClass !== "function") throw new Error("SplitStack needs \"Stay without jinsb\" (the gear on the Log tab)");
 
-const TITLE = 32, GRIP = 52, MOST = 3, CORNER = [72, 42], SLANT = [0.707, -0.707, 0.707, 0.707, 0, 0], MENU = "com.custom.splitstack.open";
+const TITLE = 32, GRIP = 52, MOST = 3, CORNER = [28, 76], HOME = 30, SLANT = [0.707, -0.707, 0.707, 0.707, 0, 0], MENU = "com.custom.splitstack.open";
 const app = cls("UIApplication").sharedApplication(), UIColor = cls("UIColor");
 const quiet = fn => { try { return fn(); } catch (e) { return null; } };
 const safe = (what, fn) => { try { return fn(); } catch (e) { log("SplitStack: " + what + " failed: " + e); return null; } };
@@ -228,11 +228,12 @@ function build() {
 // A short slanted bar with a dark edge, as in the corner of a window on the iPad. Hidden by a setting; it works all the same.
 const marks = [];
 const dotsHidden = () => !!pref("hideDots");
-function slanted(into, cx, cy) {
+function slanted(into, cx, cy, upright) {
   for (const [w, h, colour] of [[40, 11, UIColor.colorWithWhite_alpha_(0, 0.45)], [36, 7, UIColor.colorWithWhite_alpha_(1, 0.9)]]) {
-    const v = cls("UIView").alloc().initWithFrame_([cx - w / 2, cy - h / 2, w, h]);
+    const v = cls("UIView").alloc().initWithFrame_(upright ? [cx - h / 2, cy - w / 2, h, w] : [cx - w / 2, cy - h / 2, w, h]);
     v.setBackgroundColor_(colour); v.layer().setCornerRadius_(h / 2); v.setUserInteractionEnabled_(false);
-    v.setTransform_(SLANT); v.setHidden_(dotsHidden());
+    if (!upright) v.setTransform_(SLANT);
+    v.setHidden_(dotsHidden());
     into.addSubview_(v); marks.push(v);
   }
 }
@@ -305,9 +306,9 @@ function moved(p, g) {
   move = null;
   if (state !== 3) { place(p); return; }
   const [sw, sh] = screen(), top = headroom(), at = g.locationInView_(win)[1], speed = g.velocityInView_(win)[1];
-  const half = Math.round((sh - top) / 2);
+  const half = Math.round((sh - top - HOME) / 2);          // (the bottom edge stays free: a drag that starts there is iOS's)
   if (at < top + 30 || speed < -1400) p.frame = [0, top, sw, half];
-  else if (at > sh - 70 || speed > 1400) p.frame = [0, top + half, sw, sh - top - half];
+  else if (at > sh - 90 || speed > 1400) p.frame = [0, top + half, sw, sh - top - HOME - half];
   else p.frame = fit([f[0] + t[0], f[1] + t[1], f[2], f[3]]);
   place(p);
 }
@@ -461,7 +462,8 @@ function cornered(g) {
     frame[0] = 0; frame[1] = top;
     if (state === 1 || state === 2) { ghost.setFrame_(frame); if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); } return; }
     ghost.setHidden_(true);
-    if (state === 3 && (at[0] < sw - 70 || at[1] < sh - 70)) windowed(frontApp, frame); else shown();
+    const t = g.translationInView_(win);
+    if (state === 3 && Math.abs(t[0]) + Math.abs(t[1]) > 40) windowed(frontApp, frame); else shown();
     return;
   }
   if (state === 3) windowed(frontApp, defaultFrame());          // a tap
@@ -473,17 +475,18 @@ function showCorner() {
     if (!ws) return;
     cornerWindow = cls("UIWindow").alloc().initWithWindowScene_(ws);
     cornerWindow.setWindowLevel_(949); cornerWindow.setBackgroundColor_(UIColor.clearColor());
-    // The screen's own corner is round: the handle sits inside the curve, below where apps have their buttons.
+    // A swipe that starts at the bottom edge belongs to iOS (home, app switcher): the handle is on the right edge, above that.
     corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
     corner.setBackgroundColor_(UIColor.clearColor());
-    slanted(corner, CORNER[0] - 30, CORNER[1] - 21);
+    slanted(corner, CORNER[0] - 9, CORNER[1] / 2, true);
     log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     cornerWindow.addSubview_(corner);
   }
   const [sw, sh] = screen();
-  if (want) cornerWindow.setFrame_([sw - CORNER[0], sh - CORNER[1], CORNER[0], CORNER[1]]);
+  const up = Number(pref("handleY"));
+  if (want) cornerWindow.setFrame_([sw - CORNER[0], sh - (up >= 60 && up <= 600 ? up : 150) - CORNER[1] / 2, CORNER[0], CORNER[1]]);
   if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
