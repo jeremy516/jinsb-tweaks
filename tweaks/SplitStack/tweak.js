@@ -23,6 +23,7 @@ function items(x) {
 
 let enabled = true, win = null, ghost = null, cornerWindow = null, corner = null;
 let locked = false, landscape = false, move = null;
+let ghostBack = null;                           // whether the outline shows that letting go would call the drag off
 let keyTop = null;                              // the top edge of the keyboard while it is on screen
 let frontApp = null;                            // the app that has the whole screen; null on the Home Screen
 const wins = [];                                // the app windows, the one in front last:
@@ -573,10 +574,16 @@ function cornered(g) {
     // The window reaches from the top corner on the far side to the finger.
     const at = g.locationInView_(win), frame = fit(onLeft() ? [at[0], top, sw - at[0], at[1] - top] : [0, top, at[0], at[1] - top]);
     frame[0] = onLeft() ? sw - frame[2] : 0; frame[1] = top;
-    if (state === 1 || state === 2) { ghost.setFrame_(frame); if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); } return; }
+    // Back at the edge it came from, the drag is called off: the outline turns red there, and letting go does nothing.
+    const back = onLeft() ? at[0] < 70 : at[0] > sw - 70;
+    if (state === 1 || state === 2) {
+      ghost.setFrame_(frame);
+      if (back !== ghostBack) { ghostBack = back; ghost.setBackgroundColor_(back ? UIColor.colorWithRed_green_blue_alpha_(1, 0.25, 0.2, 0.3) : UIColor.colorWithWhite_alpha_(1, 0.3)); }
+      if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); }
+      return;
+    }
     ghost.setHidden_(true);
-    const t = g.translationInView_(win);
-    if (state === 3 && Math.abs(t[0]) + Math.abs(t[1]) > 40) windowed(frontApp, frame); else shown();
+    if (state === 3 && !back) windowed(frontApp, frame); else shown();
     return;
   }
   if (state === 3 && !dotsHidden()) windowed(frontApp, defaultFrame());          // a tap (hidden, a tap on the edge is meant for the app)
