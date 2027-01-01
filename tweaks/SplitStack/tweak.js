@@ -294,7 +294,7 @@ const handleAlpha = () => { const n = Number(pref("handleAlpha")); return n >= 5
 const onLeft = () => pref("handleSide") === "Left";
 const cornerSize = () => { const k = Math.max(1, handleScale()); return [Math.round(CORNER[0] * k), Math.round(CORNER[1] * k)]; };
 // A view that shows nothing at all gets no touches: what holds a handle is never quite clear.
-const faint = () => UIColor.colorWithWhite_alpha_(1, 0.02);
+const faint = () => UIColor.colorWithWhite_alpha_(0.5, 0.011);       // (grey: it shows on neither a dark nor a light app)
 function solid(view) {                          // iOS takes a view for a hole where nothing is drawn, unless its layer says otherwise
   view.setBackgroundColor_(faint());
   const layer = view.layer();
@@ -318,9 +318,9 @@ function styleMark(m) {                         // size, place and look, from th
   m.v.setAlpha_(handleAlpha()); m.v.setHidden_(dotsHidden());
 }
 function slanted(into, where, upright) {
-  for (const outer of [true, false]) {
+  for (const outer of [false]) {                // (one plain bar: the dark edge around it looked like a frame)
     const v = cls("UIView").alloc().init();
-    v.setBackgroundColor_(outer ? UIColor.colorWithWhite_alpha_(0, 0.45) : UIColor.colorWithWhite_alpha_(1, 0.9));
+    v.setBackgroundColor_(UIColor.colorWithWhite_alpha_(1, 0.9));
     v.setUserInteractionEnabled_(false);
     into.addSubview_(v);
     const m = { v, where, upright: !!upright, outer };
@@ -587,7 +587,7 @@ function cornered(g) {
     if (state === 3 && !back) windowed(frontApp, frame); else shown();
     return;
   }
-  if (state === 3 && !wholeEdge()) windowed(frontApp, defaultFrame());           // a tap (one on the whole edge is meant for the app)
+  if (state === 3 && !wholeEdge() && !!pref("tapHandle")) windowed(frontApp, defaultFrame());      // a tap, if the setting allows it
 }
 function showCorner() {
   const want = enabled && !locked && !landscape && !!frontApp && !wanted.size && pref("corner") !== false;
