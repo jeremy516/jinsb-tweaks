@@ -288,6 +288,7 @@ const marks = [];                               // { v, where, upright, outer }
 const dotsHidden = () => !!pref("hideDots");
 const handleScale = () => { const n = Number(pref("handleSize")); return n >= 40 && n <= 300 ? n / 100 : 1; };
 const handleAlpha = () => { const n = Number(pref("handleAlpha")); return n >= 5 && n <= 100 ? n / 100 : 0.9; };
+const onLeft = () => pref("handleSide") === "Left";
 const cornerSize = () => { const k = Math.max(1, handleScale()); return [Math.round(CORNER[0] * k), Math.round(CORNER[1] * k)]; };
 // A view that shows nothing at all gets no touches: what holds a handle is never quite clear.
 const faint = () => UIColor.colorWithWhite_alpha_(1, 0.02);
@@ -537,8 +538,9 @@ function cornered(g) {
   const state = Number(g.state()), top = headroom(), [sw, sh] = screen();
   if (!frontApp || !build()) return;
   if (has(g, "translationInView:")) {           // the drag
-    const at = g.locationInView_(win), frame = fit([0, top, at[0], at[1] - top]);
-    frame[0] = 0; frame[1] = top;
+    // The window reaches from the top corner on the far side to the finger.
+    const at = g.locationInView_(win), frame = fit(onLeft() ? [at[0], top, sw - at[0], at[1] - top] : [0, top, at[0], at[1] - top]);
+    frame[0] = onLeft() ? sw - frame[2] : 0; frame[1] = top;
     if (state === 1 || state === 2) { ghost.setFrame_(frame); if (ghost.isHidden()) { ghost.setHidden_(false); win.bringSubviewToFront_(ghost); shown(); } return; }
     ghost.setHidden_(true);
     const t = g.translationInView_(win);
@@ -557,7 +559,7 @@ function showCorner() {
     // A swipe that starts at the bottom edge belongs to iOS (home, app switcher): the handle is on the right edge, above that.
     corner = Strip.alloc().initWithFrame_([0, 0, CORNER[0], CORNER[1]]);
     corner.setBackgroundColor_(faint());
-    slanted(corner, () => { const [cw, ch] = cornerSize(); return [cw - 4 - 5.5 * handleScale(), ch / 2]; }, true);
+    slanted(corner, () => { const [cw, ch] = cornerSize(), inset = 4 + 5.5 * handleScale(); return [onLeft() ? inset : cw - inset, ch / 2]; }, true);
     log("SplitStack: corner handle made");
     corner.addGestureRecognizer_(cls("UIPanGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
     corner.addGestureRecognizer_(cls("UITapGestureRecognizer").alloc().initWithTarget_action_(corner, "ss_corner:"));
@@ -565,7 +567,7 @@ function showCorner() {
   }
   const [sw, sh] = screen();
   const up = Number(pref("handleY")), [cw, ch] = cornerSize();
-  if (want) { cornerWindow.setFrame_([sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch]); corner.setFrame_([0, 0, cw, ch]); }
+  if (want) { cornerWindow.setFrame_([onLeft() ? 0 : sw - cw, sh - (up >= 60 && up <= 600 ? up : 150) - ch / 2, cw, ch]); corner.setFrame_([0, 0, cw, ch]); }
   if (quiet(() => cornerWindow.isHidden()) !== !want) cornerWindow.setHidden_(!want);
 }
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
