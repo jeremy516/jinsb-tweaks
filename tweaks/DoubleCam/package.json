@@ -1,7 +1,7 @@
 {
  "id": "com.custom.doublecam",
  "name": "DoubleCam",
- "version": "1.1.1",
+ "version": "1.2.0",
  "author": "Made with Claude",
  "description": "Separate actions for one click and two clicks of Camera Control. One click opens the camera unless you change it.",
  "section": "Buttons",
@@ -74,6 +74,60 @@
   {
    "title": "App IDs are used by Launch an app, names by Run a Shortcut. A single click waits for the time above before it runs.",
    "kind": "note"
+  },
+  {
+   "key": "brightness",
+   "title": "Flashlight on: Camera Control changes brightness",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "lightHow",
+   "title": "Brightness with",
+   "kind": "choice",
+   "options": [
+    "Swipe",
+    "Push",
+    "Both"
+   ],
+   "default": "Swipe"
+  },
+  {
+   "key": "lightSpeed",
+   "title": "Swipe speed (%)",
+   "kind": "slider",
+   "min": 25,
+   "max": 400,
+   "step": 25,
+   "default": 100
+  },
+  {
+   "key": "lightReverse",
+   "title": "Reverse the swipe direction",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "lightFull",
+   "title": "Push: this hard for full brightness (%)",
+   "kind": "slider",
+   "min": 20,
+   "max": 100,
+   "step": 5,
+   "default": 80
+  },
+  {
+   "key": "lightLeast",
+   "title": "Dimmest level (%)",
+   "kind": "slider",
+   "min": 2,
+   "max": 50,
+   "step": 2,
+   "default": 6
+  },
+  {
+   "kind": "note",
+   "title": "Brightness: turn the flashlight on (for example with a double click set to Flashlight), then rest a finger on Camera Control and swipe, like zoom in the Camera."
   }
  ]
 }
