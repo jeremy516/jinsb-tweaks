@@ -233,27 +233,47 @@ hook("SBFluidSwitcherViewController", "_handleKeyboardFrameWillChange:", (self, 
 });
 // The button on a window's title strip. An app cannot be told from outside to put its keyboard away, so the button
 // hides the keyboard itself: iOS draws it in a window of its own. Pressed again, or when the keyboard changes, it is back.
-let keysHidden = false, keysWere = null;
-function keyboardWindow() {
+let keysHidden = false, keysWere = null, keysWindows = [], heardWindow = null, toldWindows = false;
+const nameOf = x => String(quiet(() => x.class()) || "?");
+hook("SBInputUISceneController", "scenePresenter:didPresentScene:", (self, orig, presenter, scene) => {
+  orig();
+  const w = has(presenter, "hostingWindowForScene:") ? quiet(() => presenter.hostingWindowForScene_(scene)) : null;
+  if (w) heardWindow = w;
+});
+function everyWindow() {
+  const out = [];
+  for (const sc of items(quiet(() => app.connectedScenes()))) if (has(sc, "windows")) for (const w of items(quiet(() => sc.windows()))) out.push(w);
+  return out;
+}
+function keyboardWindows() {                    // wherever iOS may keep it: asked for, heard of, or found by its name
+  const out = [], add = w => { if (w && !out.some(o => same(o, w)) && !same(w, win) && !same(w, cornerWindow)) out.push(w); };
   const focus = has(app, "keyboardFocusController") ? quiet(() => app.keyboardFocusController()) : null;
   const input = focus && has(focus, "inputUISceneController") ? quiet(() => focus.inputUISceneController()) : null;
-  return input && has(input, "hostingWindow") ? quiet(() => input.hostingWindow()) : null;
+  add(input && has(input, "hostingWindow") ? quiet(() => input.hostingWindow()) : null);
+  add(heardWindow);
+  const all = everyWindow();
+  for (const w of all) if (/keyboard|inputui|inputwindow|texteffects/i.test(nameOf(w))) add(w);
+  if (!out.length && !toldWindows) {            // once: what there is, for the next version
+    toldWindows = true;
+    log("SplitStack: keyboard search: focus " + (focus ? nameOf(focus) : "none") + ", input " + (input ? nameOf(input) : "none") +
+      ", heard " + (heardWindow ? "yes" : "no") + "; windows: " + all.map(w => nameOf(w) + "@" + Math.round(Number(quiet(() => w.windowLevel())) || 0) + (quiet(() => w.isHidden()) ? "h" : "")).slice(0, 40).join(" "));
+    for (const p of wins) log("SplitStack: inside " + p.bid + ": " + items(quiet(() => p.view.subviews())).map(v => nameOf(v) + "[" + items(quiet(() => v.subviews())).map(nameOf).join(",") + "]").join(" "));
+  }
+  return out;
 }
 function keysBack() {                           // never leave the keyboard of the whole phone hidden
   if (!keysHidden) return;
   keysHidden = false;
-  const w = keyboardWindow();
-  if (w) quiet(() => w.setHidden_(false));
+  for (const w of keysWindows.splice(0)) quiet(() => w.setHidden_(false));
 }
 function keysDown(p) {
   if (!p) return;
-  const w = keyboardWindow();
-  if (!w) return log("SplitStack: no keyboard window found");
   if (keysHidden) { keysBack(); keyTop = keysWere; log("SplitStack: keyboard shown again"); relift(p.bid); return; }
-  if (keyTop === null && quiet(() => w.isHidden())) return log("SplitStack: no keyboard on screen");
-  keysHidden = true; keysWere = keyTop;
-  w.setHidden_(true);
-  log("SplitStack: keyboard hidden");
+  const found = keyboardWindows().filter(w => !quiet(() => w.isHidden()));
+  if (!found.length) return log("SplitStack: no keyboard window found");
+  keysHidden = true; keysWere = keyTop; keysWindows = found;
+  for (const w of found) w.setHidden_(true);
+  log("SplitStack: keyboard hidden (" + found.map(nameOf).join(", ") + ")");
   keyTop = null;
   relift(null);
 }
