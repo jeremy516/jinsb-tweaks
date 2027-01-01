@@ -154,7 +154,7 @@ try { (() => {
   const isOn = () => { const l = light(); return !!l && Number(quiet(() => l.level())) > 0; };
   function forceOf(buttons) {                     // the hardest force among the buttons of this event, 0...1 or more
     let most = null, about = "", slide = 0, staged = false;
-    const list = quiet(() => buttons.allObjects()) || [];
+    const list = Array.isArray(buttons) ? buttons : quiet(() => buttons.allObjects()) || [];
     for (const b of list) {
       let f = quiet(() => b._normalizedForce());
       if (f === null || f === undefined) f = quiet(() => b.valueForKey_("normalizedForce"));
@@ -206,7 +206,40 @@ try { (() => {
       if (hook(REC, sel, (self, orig, buttons) => { orig(); safe(kind, () => heard(kind, buttons)); }) !== false) n++;
     // The button's force sensor may rest when no camera is open: while the flashlight is on, ask iOS to keep it awake.
     const button = () => quiet(() => app.respondsToSelector_("captureHardwareButton") ? app.valueForKey_("captureHardwareButton") : null);
+    // The recognizer above is told of full clicks only (seen on an iPhone 17, iOS 27.2). Light presses and swipes go
+    // to whoever asks UIKit for the camera button: while the flashlight is on, that is an interaction of our own.
+    let inter = null, keep = null, last = 0, seen = 0;
+    const listen = on => {
+      if (!on) { if (inter) { quiet(() => inter.view().removeInteraction_(inter)); inter = null; log("DoubleCam light: stopped listening to the button"); } return; }
+      if (inter) return;
+      const Inter = cls("_UIPhysicalButtonInteraction"), Config = cls("_UIPhysicalButtonConfiguration");
+      if (!Inter || !Config || typeof newClass !== "function") return log("DoubleCam light: no way to listen for light presses here");
+      const all = quiet(() => Config._cameraShutterConfigurations().allObjects()) || [], mine = [];
+      for (const c of all) {
+        const d = String(quiet(() => c.description()) || c);
+        log("DoubleCam light: button kind " + d.slice(0, 160));
+        if (/capture/i.test(d) && !/volume/i.test(d)) mine.push(c);
+      }
+      if (!mine.length) return log("DoubleCam light: no camera button kind among " + all.length);
+      const Keeper = newClass("ClaudeDoubleCamLight", "NSObject", {
+        "_physicalButtonInteraction:handleAction:withActiveActions:": ["v40@0:8@16@24@32", (self, orig, i, action) => safe("action", () => {
+          const t = Date.now(), kind = t - last > 600 ? "began" : "changed"; last = t;
+          if (seen < 8) { seen++; log("DoubleCam light: action " + String(quiet(() => action.description()) || action).slice(0, 400)); }
+          if (kind === "began") heard("began", [action]);
+          heard("changed", [action]);
+        })]
+      });
+      keep = Keeper.alloc().init();
+      const view = quiet(() => app.valueForKey_("keyWindow")) || quiet(() => app.windows().firstObject());
+      if (!view) return log("DoubleCam light: no window to listen from");
+      inter = Inter.alloc().initWithConfigurations_delegate_(cls("NSSet").setWithArray_(mine), keep);
+      quiet(() => inter._setWantsRelaxedVisibilityRequirement_(true));
+      quiet(() => inter._setName_("DoubleCam"));
+      view.addInteraction_(inter);
+      log("DoubleCam light: listening to the button (" + mine.length + " kind) from " + String(quiet(() => view.class())));
+    };
     const wake = on => {
+      safe("listen", () => listen(on));
       if (on && !scan) { const b = button(); scan = b && quiet(() => b.requestActiveScanningModeForReason_("DoubleCam")); log("DoubleCam light: flashlight on, button sensor " + (scan ? "kept awake" : "not asked (no button object)")); }
       if (!on && scan) { quiet(() => scan.invalidate()); scan = null; }
     };
