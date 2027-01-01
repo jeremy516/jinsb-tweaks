@@ -24,12 +24,13 @@ function windowScene() {
 }
 function screen() { const b = cls("UIScreen").mainScreen().bounds(); return [b[2], b[3]]; }
 const onIsland = () => pref("place") !== "On the Home bar";
-const size = () => number("size", 10, 66, 22);
-// Where it stands: inside the island, on its lower edge (the island is 118 points wide and reaches from 11 to 48 from
-// the top; above it there is no room for a pet), or on the Home bar at the bottom.
+// On the island the cat is as small as it is drawn (11 points): that is all the room there is above it.
+const size = () => onIsland() ? 11 : number("size", 10, 66, 22);
+// Where it stands: on top of the island (118 points wide, its upper edge 11 from the top of the screen; the island
+// itself is the camera's cut-out, where nothing can be shown), or on the Home bar at the bottom.
 function ground() {
   const [sw, sh] = screen(), s = size(), lift = number("lift", -30, 30, 0);
-  if (onIsland()) return { y: 45 - lift, from: sw / 2 - 54, to: sw / 2 + 54 - wide(), speed: 14 };
+  if (onIsland()) return { y: 12 - lift, from: sw / 2 - 57, to: sw / 2 + 57 - wide(), speed: 12 };
   return { y: sh - 7 - lift, from: 10, to: sw - wide() - 10, speed: 28 };
 }
 const coat = () => SPRITES[pref("pet")] || (pref("pet") === "Emoji" ? null : SPRITES["Orange cat"]);
@@ -63,7 +64,7 @@ function make() {
   p.win.setWindowLevel_(100000000); p.win.setBackgroundColor_(UIColor.clearColor());
   p.win.setFrame_(frameAt(p.x));
   p.holder = (Holder || cls("UIView")).alloc().initWithFrame_([0, 0, w, h]);
-  p.holder.setBackgroundColor_(UIColor.clearColor());
+  p.holder.setBackgroundColor_(UIColor.colorWithWhite_alpha_(0.5, 0.011));      // (a view with nothing in it gets no touches)
   const art = coat(), bw = wide();
   if (art) {                                    // the pictures of this coat, and a view that keeps their pixels sharp
     p.art = {};

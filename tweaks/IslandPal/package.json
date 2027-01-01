@@ -1,9 +1,9 @@
 {
  "id": "com.custom.islandpal",
  "name": "IslandPal",
- "version": "1.1.0",
+ "version": "1.1.1",
  "author": "Made with Claude",
- "description": "A little pixel cat that lives in your Dynamic Island, or on the Home bar. It walks about, sits, blinks, hops and naps, in every app. Tap it to pet it.",
+ "description": "A little pixel cat that lives on top of your Dynamic Island, or on the Home bar. It walks about, sits, blinks, hops and naps, in every app. Tap it to pet it.",
  "section": "Fun",
  "prefs": [
   {
@@ -46,7 +46,7 @@
   },
   {
    "key": "size",
-   "title": "Size",
+   "title": "Size (on the Home bar)",
    "kind": "slider",
    "min": 11,
    "max": 66,
@@ -70,7 +70,7 @@
   },
   {
    "kind": "note",
-   "title": "On the island it walks along the island's lower edge. It sleeps more at night. Tap it and it hops with a heart. If it sits too high or too low, use \"Move it up or down\". Portrait only."
+   "title": "On the island it is tiny and walks along the island's top edge; on the Home bar it can be as large as you like. It sleeps more at night. Tap it and it hops with a heart. If it sits too high or too low, use \"Move it up or down\". Portrait only."
   }
  ]
 }
